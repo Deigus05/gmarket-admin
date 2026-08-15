@@ -1,32 +1,49 @@
-# React + TypeScript + Vite
+# GMarket Admin
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Painel administrativo do GMarket (web + APK Android).
 
-Currently, two official plugins are available:
+## Acesso online
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+**URL:** https://deigus05.github.io/gmarket-admin/
 
-## React Compiler
+Liga à API: `https://gmarket-backend-production.up.railway.app`
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## APK Android
 
-## Expanding the Oxlint configuration
+1. Gerar de novo:
+   ```bash
+   npm run apk:debug
+   ```
+2. Ficheiro gerado:
+   - `android/app/build/outputs/apk/debug/app-debug.apk`
+   - cópia em `releases/GMarket-Admin-debug.apk`
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+Instala no telemóvel (permite fontes desconhecidas). É um build **debug** (não para Play Store).
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Desenvolvimento local
+
+```bash
+# terminal 1 — API
+cd ../gmarket-backend && npm run dev
+
+# terminal 2 — painel
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Abre http://localhost:5173/ (`.env` com `VITE_API_BASE_URL=` vazio usa o proxy do Vite).
+
+## Scripts
+
+| Comando | Função |
+|---------|--------|
+| `npm run dev` | Dev local |
+| `npm run build` | Build web (produção / Railway) |
+| `npm run cap:sync` | Build + sync Capacitor |
+| `npm run apk:debug` | Gerar APK debug |
+
+## Publicar actualizações web
+
+```bash
+npm run build
+npx gh-pages -d dist -m "Update admin"
+```
