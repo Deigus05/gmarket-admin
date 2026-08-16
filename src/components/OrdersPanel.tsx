@@ -151,7 +151,13 @@ function formatDate(iso: string) {
   });
 }
 
-export default function OrdersPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
+export default function OrdersPanel({
+  apiBaseUrl,
+  refreshToken = 0,
+}: {
+  apiBaseUrl: string;
+  refreshToken?: number;
+}) {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState('active');
@@ -211,7 +217,10 @@ export default function OrdersPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
       });
     } catch (error) {
       console.error(error);
-      alert(error instanceof Error ? error.message : 'Erro ao carregar pedidos.');
+      const message = error instanceof Error ? error.message : 'Erro ao carregar pedidos.';
+      if (!/failed to fetch|networkerror|load failed/i.test(message)) {
+        alert(message);
+      }
       setOrders([]);
       setSelectedId(null);
     } finally {
@@ -222,6 +231,11 @@ export default function OrdersPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
+
+  useEffect(() => {
+    if (!refreshToken) return;
+    void fetchOrders();
+  }, [fetchOrders, refreshToken]);
 
   useEffect(() => {
     const q = search.trim();
@@ -488,8 +502,8 @@ export default function OrdersPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
         )}
       </div>
 
-      <div style={styles.split}>
-        <div style={styles.listBox}>
+      <div className={`gm-split${selectedId ? ' gm-split-open' : ''}`} style={styles.split}>
+        <div className="gm-split-list" style={styles.listBox}>
           <h4 style={styles.chartTitle}>
             <Package size={16} /> Pedidos ({filteredOrders.length}
             {search.trim() ? ` de ${orders.length}` : ''})
@@ -540,7 +554,12 @@ export default function OrdersPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
           )}
         </div>
 
-        <div style={styles.detailBox}>
+        <div className="gm-split-detail" style={styles.detailBox}>
+          {selectedId ? (
+            <button type="button" className="gm-mobile-back gm-split-back" onClick={() => setSelectedId(null)}>
+              ‹ Pedidos
+            </button>
+          ) : null}
           {!selected ? (
             <p style={styles.emptyText}>Selecione um pedido para gerir.</p>
           ) : (

@@ -1,19 +1,11 @@
-const DEFAULT_PRODUCTION_API = 'https://gmarket-backend-production.up.railway.app';
-
-const pageHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-const pageIsLocal = pageHost === 'localhost' || pageHost === '127.0.0.1';
-
 /**
- * Em localhost o Vite faz proxy de `/api` e `/socket.io` para 127.0.0.1:3001
- * (mesma origem — evita CORS, IPv6 e "fetch failed").
- * Fora de localhost usa VITE_API_BASE_URL ou a Railway pública.
+ * Em localhost o Vite faz proxy de `/api` e `/socket.io` para 127.0.0.1:3001.
+ * Em produção (Vercel) VITE_API_BASE_URL fica vazio → mesma origem + rewrite proxy.
+ * Só usa URL absoluta se VITE_API_BASE_URL estiver definido no build.
  */
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL
-  || (pageIsLocal ? '' : DEFAULT_PRODUCTION_API)
-).replace(/\/$/, '');
+export const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
-/** Socket.IO: origem actual em dev (proxy); URL absoluta em produção. */
+/** Socket.IO: mesma origem (proxy) ou URL absoluta se configurada. */
 export const SOCKET_URL = API_BASE_URL || undefined;
 
 const TOKEN_KEY = 'gmarket.admin.token';
@@ -50,12 +42,20 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
   const token = getAdminToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const response = await fetch(input, { ...init, headers });
-  if (response.status === 401) {
-    setAdminToken(null);
-    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  try {
+    const response = await fetch(input, { ...init, headers });
+    if (response.status === 401) {
+      setAdminToken(null);
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    return response;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/failed to fetch|networkerror|load failed/i.test(message)) {
+      throw new Error('Sem ligação à API. Tente novamente dentro de momentos.');
+    }
+    throw error;
   }
-  return response;
 }
 
 export async function readApiBody<T>(response: Response): Promise<T> {

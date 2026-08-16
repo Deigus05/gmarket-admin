@@ -17,6 +17,13 @@ android/captures
 *.jks
 *.keystore
 
+# Capacitor / iOS (gerado no Codemagic)
+ios/App/Pods
+ios/App/build
+ios/DerivedData
+*.ipa
+*.xcarchive
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

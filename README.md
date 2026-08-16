@@ -20,6 +20,14 @@ Liga à API: `https://gmarket-backend-production.up.railway.app`
 
 Instala no telemóvel (permite fontes desconhecidas). É um build **debug** (não para Play Store).
 
+## IPA iOS (Codemagic + Sideloadly)
+
+1. No Codemagic, usa o workflow **iOS IPA Admin (Sideloadly)** (`codemagic.yaml`).
+2. Artefacto: `build/GMarket-Admin-sideloadly.ipa` (unsigned).
+3. Re-assina e instala com Sideloadly no iPhone.
+
+O IPA embute o build web de produção (`.env.production`). Alertas de suporte e pedidos novos funcionam com o painel aberto; push remoto APNs não está neste fluxo unsigned.
+
 ## Desenvolvimento local
 
 ```bash

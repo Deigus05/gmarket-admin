@@ -1,0 +1,4 @@
+name = "gmarket-api-proxy"
+main = "workers/api-proxy.js"
+compatibility_date = "2026-08-15"
+workers_dev = true

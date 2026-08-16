@@ -277,8 +277,8 @@ export default function UsersPanel({
         </button>
       </header>
 
-      <div style={{ display: 'grid', gridTemplateColumns: selectedId ? '1fr 1.1fr' : '1fr', gap: 20 }}>
-        <div style={styles.chartBox}>
+      <div className={`gm-split${selectedId ? ' gm-split-open' : ''}`} style={{ display: 'grid', gridTemplateColumns: selectedId ? '1fr 1.1fr' : '1fr', gap: 20 }}>
+        <div className="gm-split-list" style={styles.chartBox}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12 }}>
             <h4 style={{ ...styles.chartTitle, margin: 0 }}>
               <Users size={16} style={{ marginRight: 6, verticalAlign: 'middle' }} />
@@ -348,7 +348,10 @@ export default function UsersPanel({
         </div>
 
         {selectedId && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="gm-split-detail" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <button type="button" className="gm-mobile-back gm-split-back" onClick={() => setSelectedId(null)}>
+              ‹ Utilizadores
+            </button>
             <div style={styles.chartBox}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                 <div>

@@ -182,7 +182,12 @@ export default function ChatInboxPanel({ onUnreadChange }: { onUnreadChange: (co
   useEffect(() => {
     const token = getAdminToken();
     if (!token) return;
-    const socket = io(SOCKET_URL, { auth: { token, role: 'admin' } });
+    const socket = io(SOCKET_URL, {
+      auth: { token, role: 'admin' },
+      transports: ['polling', 'websocket'],
+      reconnectionAttempts: 12,
+      timeout: 12000,
+    });
     socketRef.current = socket;
     const joinSelected = () => {
       if (selectedId) socket.emit('support:join', { conversation_id: selectedId });
@@ -301,7 +306,7 @@ export default function ChatInboxPanel({ onUnreadChange }: { onUnreadChange: (co
   };
 
   return (
-    <div style={{
+    <div className="gm-chat-page" style={{
       animation: 'fadeIn .2s',
       height: 'calc(100vh - 72px)',
       minHeight: 0,
@@ -323,8 +328,8 @@ export default function ChatInboxPanel({ onUnreadChange }: { onUnreadChange: (co
         ))}
       </div>
       {error ? <div role="alert" style={styles.error}>{error}</div> : null}
-      <div style={styles.split}>
-        <section style={styles.list}>
+      <div className={`gm-split${selectedId ? ' gm-split-open' : ''}`} style={styles.split}>
+        <section className="gm-split-list" style={styles.list}>
           {visibleConversations.length === 0 ? <p style={styles.empty}>Nenhuma conversa neste filtro.</p> : visibleConversations.map((conversation) => (
             <button key={conversation.id} onClick={() => setSelectedId(conversation.id)} style={{ ...styles.conversation, ...(selectedId === conversation.id ? styles.conversationActive : {}) }}>
               <span style={styles.avatar}>{customerInitials(conversation)}</span>
@@ -336,8 +341,11 @@ export default function ChatInboxPanel({ onUnreadChange }: { onUnreadChange: (co
             </button>
           ))}
         </section>
-        <section style={styles.thread}>
+        <section className="gm-split-detail" style={styles.thread}>
           {!selected ? <div style={styles.emptyThread}><MessageCircle size={36} /><p>Selecione uma conversa.</p></div> : <>
+            <button type="button" className="gm-mobile-back gm-split-back" onClick={() => setSelectedId(null)}>
+              ‹ Conversas
+            </button>
             <div style={styles.threadHeader}>
               <div style={styles.selectedCustomer}>
                 <span style={{ ...styles.avatar, ...styles.headerAvatar }}>{customerInitials(selected)}</span>

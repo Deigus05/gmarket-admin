@@ -29,8 +29,8 @@ export default function AdminLogin() {
   };
 
   return (
-    <main style={styles.page}>
-      <form style={styles.card} onSubmit={submit}>
+    <main className="gm-login-page" style={styles.page}>
+      <form className="gm-login-card" style={styles.card} onSubmit={submit}>
         <img src="/gmarket-logo.png" alt="GMarket Marketplace" style={styles.logo} />
         <div style={styles.icon}><LockKeyhole size={24} /></div>
         <div>

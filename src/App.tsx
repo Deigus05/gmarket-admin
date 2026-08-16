@@ -23,9 +23,10 @@ import EventsPanel from './components/EventsPanel';
 import ContatoPanel from './components/ContatoPanel';
 import ProductImportPanel from './components/ProductImportPanel';
 import ChatInboxPanel from './components/ChatInboxPanel';
-import { adminFetch as fetch, API_BASE_URL, SOCKET_URL, getAdminToken } from './lib/adminApi';
-import { io, type Socket } from 'socket.io-client';
-import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio } from 'lucide-react';
+import AdminLiveAlerts from './components/AdminLiveAlerts';
+import { adminFetch as fetch, API_BASE_URL } from './lib/adminApi';
+import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio, LogOut, MoreHorizontal } from 'lucide-react';
+import { useAdminAuth } from './auth/AuthContext';
 
 console.info('[GMarket Admin] API =', API_BASE_URL);
 
@@ -56,6 +57,23 @@ function buildWeeklyTrend(total: number) {
     acessos: Math.max(1, Math.round(total * curve[i])),
   }));
 }
+
+const TAB_LABELS: Record<string, string> = {
+  dashboard: 'Início',
+  pedidos: 'Pedidos',
+  utilizadores: 'Utilizadores',
+  gcoin: 'GCoin / GPay',
+  imoveis: 'Imóveis',
+  produtos: 'Produtos',
+  importacao: 'Importação',
+  banners: 'Banners',
+  promocoes: 'Promoções',
+  eventos: 'Eventos',
+  chat: 'Chat',
+  contato: 'Contato',
+  lojas: 'Lojas',
+  more: 'Mais',
+};
 
 
 
@@ -103,8 +121,11 @@ function fulfillmentModeLabel(mode?: StoreFulfillmentMode | null) {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'imoveis' | 'produtos' | 'importacao' | 'lojas' | 'pedidos' | 'banners' | 'promocoes' | 'utilizadores' | 'gcoin' | 'eventos' | 'chat' | 'contato'>('dashboard');
+  const { logout, user } = useAdminAuth();
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'imoveis' | 'produtos' | 'importacao' | 'lojas' | 'pedidos' | 'banners' | 'promocoes' | 'utilizadores' | 'gcoin' | 'eventos' | 'chat' | 'contato' | 'more'>('dashboard');
   const [chatUnread, setChatUnread] = useState(0);
+  const [orderAlertCount, setOrderAlertCount] = useState(0);
+  const [orderRefreshToken, setOrderRefreshToken] = useState(0);
   const [productsList, setProductsList] = useState<Product[]>([]);
   const [storesList, setStoresList] = useState<Store[]>([]);
   
@@ -177,7 +198,7 @@ export default function App() {
     }
   };
 
-  const fetchLiveProducts = async () => {
+  const fetchLiveProducts = async (opts?: { silent?: boolean }) => {
     try {
       const response = await fetch(
         `${API_BASE_URL}/api/products?include_inactive=true&_=${Date.now()}`,
@@ -190,7 +211,12 @@ export default function App() {
       setProductsList(result.data);
     } catch (error) {
       console.error('Erro ao buscar produtos:', error);
-      alert(error instanceof Error ? error.message : 'Erro ao recarregar produtos. Verifique se o backend está ativo.');
+      // Não mostrar alert em falhas de rede transitórias (proxy/CF/rede).
+      const message = error instanceof Error ? error.message : '';
+      if (opts?.silent || /failed to fetch|networkerror|load failed/i.test(message)) {
+        return;
+      }
+      alert(message || 'Erro ao recarregar produtos. Verifique se o backend está ativo.');
     }
   };
 
@@ -349,9 +375,18 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetchLiveMetrics();
-    fetchLiveProducts();
-    fetchLiveStores();
+    // Métricas só no dashboard; produtos/lojas sob demanda por separador.
+    if (activeTab === 'dashboard') {
+      void fetchLiveMetrics();
+      return;
+    }
+    if (activeTab === 'produtos' || activeTab === 'importacao') {
+      void fetchLiveProducts({ silent: true });
+      return;
+    }
+    if (activeTab === 'lojas') {
+      void fetchLiveStores();
+    }
   }, [activeTab]);
 
   // Atualiza o contador de pessoas no app a cada 5s enquanto o Painel Geral está aberto.
@@ -363,32 +398,28 @@ export default function App() {
     return () => clearInterval(timer);
   }, [activeTab]);
 
-  // Socket em tempo real para o contador "Pessoas no App agora".
-  useEffect(() => {
-    if (activeTab !== 'dashboard') return;
-    const token = getAdminToken();
-    if (!token) return;
+  // Socket em tempo real: presença, mensagens de suporte e pedidos novos.
+  // (gerido em AdminLiveAlerts)
 
-    const socket: Socket = io(SOCKET_URL, {
-      auth: { token, role: 'admin' },
-      transports: ['websocket', 'polling'],
-    });
+  const goToTab = (tab: typeof activeTab) => {
+    if (tab === 'pedidos') setOrderAlertCount(0);
+    setActiveTab(tab);
+  };
 
-    const onPresence = (payload: { onlineNow?: number; updatedAt?: string }) => {
-      const next = Number(payload?.onlineNow);
-      if (!Number.isFinite(next)) return;
-      setMetrics((current) => (
-        current.onlineNow === next ? current : { ...current, onlineNow: next }
-      ));
-      setPresenceUpdatedAt(payload?.updatedAt || new Date().toISOString());
-    };
-
-    socket.on('presence:online', onPresence);
-    return () => {
-      socket.off('presence:online', onPresence);
-      socket.disconnect();
-    };
-  }, [activeTab]);
+  const primaryTabs = ['dashboard', 'pedidos', 'produtos', 'chat'] as const;
+  const moreTabs = [
+    { id: 'utilizadores' as const, label: 'Utilizadores', hint: 'Contas e bloqueios', icon: Users },
+    { id: 'gcoin' as const, label: 'GCoin / GPay', hint: 'Carteiras e movimentos', icon: Wallet },
+    { id: 'imoveis' as const, label: 'Imóveis', hint: 'Listagens e agências', icon: Home },
+    { id: 'importacao' as const, label: 'Importação', hint: 'CSV e catálogo', icon: Upload },
+    { id: 'banners' as const, label: 'Banners', hint: 'Destaques do app', icon: Megaphone },
+    { id: 'promocoes' as const, label: 'Promoções', hint: 'Campanhas e códigos', icon: Percent },
+    { id: 'eventos' as const, label: 'Eventos', hint: 'Bilhetes e agendas', icon: Calendar },
+    { id: 'contato' as const, label: 'Contato', hint: 'Pedidos de contacto', icon: Phone },
+    { id: 'lojas' as const, label: 'Lojas', hint: 'Parceiros e perfil', icon: Layers },
+  ];
+  const isPrimaryTab = (primaryTabs as readonly string[]).includes(activeTab);
+  const moreTabHighlighted = activeTab === 'more' || !isPrimaryTab;
 
   const comparisonData = useMemo(
     () => [
@@ -403,6 +434,39 @@ export default function App() {
 
   return (
     <div className="gm-admin-shell" style={styles.adminWrapper}>
+      <AdminLiveAlerts
+        activeTab={activeTab}
+        onNavigate={(tab) => goToTab(tab)}
+        onChatUnread={setChatUnread}
+        onPresence={(onlineNow, updatedAt) => {
+          setMetrics((current) => (
+            current.onlineNow === onlineNow ? current : { ...current, onlineNow }
+          ));
+          setPresenceUpdatedAt(updatedAt);
+        }}
+        onNewOrder={() => {
+          setOrderAlertCount((count) => count + 1);
+          setOrderRefreshToken((token) => token + 1);
+        }}
+      />
+      <header className="gm-mobile-topbar">
+        <div className="gm-mobile-topbar-brand">
+          <img src="/gmarket-logo.png" alt="GMarket" className="gm-mobile-logo" />
+          <div className="gm-mobile-topbar-text">
+            <p className="gm-mobile-kicker">GMarket Admin</p>
+            <strong className="gm-mobile-title">{TAB_LABELS[activeTab] || 'Painel'}</strong>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="gm-icon-btn"
+          aria-label="Terminar sessão"
+          onClick={() => void logout()}
+        >
+          <LogOut size={18} />
+        </button>
+      </header>
+
       <aside className="gm-sidebar" style={styles.sidebar}>
         <div style={styles.sidebarBrand}>
           <img
@@ -411,39 +475,85 @@ export default function App() {
             style={styles.brandLogo}
           />
           <span style={styles.brandSub}>ADMIN</span>
+          {user?.email ? <span className="gm-sidebar-user">{user.email}</span> : null}
         </div>
         <nav style={styles.sidebarMenu}>
-          <button type="button" className={`gm-nav-btn${activeTab === 'dashboard' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('dashboard')}><LayoutDashboard size={18} /> Painel Geral</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'pedidos' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('pedidos')}><Package size={18} /> Pedidos</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'utilizadores' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('utilizadores')}><Users size={18} /> Utilizadores</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'gcoin' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('gcoin')}><Wallet size={18} /> GCoin / GPay</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'imoveis' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('imoveis')}><Home size={18} /> Gerir Imóveis</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'produtos' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('produtos')}><ShoppingBag size={18} /> Produtos</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'importacao' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('importacao')}><Upload size={18} /> Importação</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'banners' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('banners')}><Megaphone size={18} /> Banners</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'promocoes' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('promocoes')}><Percent size={18} /> Promoções</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'eventos' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('eventos')}><Calendar size={18} /> Eventos</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'chat' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('chat')}><MessageCircle size={18} /> Chat {chatUnread > 0 ? `(${chatUnread})` : ''}</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'contato' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('contato')}><Phone size={18} /> Contato</button>
-          <button type="button" className={`gm-nav-btn${activeTab === 'lojas' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => setActiveTab('lojas')}><Layers size={18} /> Gerir Lojas</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'dashboard' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('dashboard')}><LayoutDashboard size={18} /> Painel Geral</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'pedidos' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('pedidos')}><Package size={18} /> Pedidos {orderAlertCount > 0 ? `(${orderAlertCount})` : ''}</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'utilizadores' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('utilizadores')}><Users size={18} /> Utilizadores</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'gcoin' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('gcoin')}><Wallet size={18} /> GCoin / GPay</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'imoveis' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('imoveis')}><Home size={18} /> Gerir Imóveis</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'produtos' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('produtos')}><ShoppingBag size={18} /> Produtos</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'importacao' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('importacao')}><Upload size={18} /> Importação</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'banners' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('banners')}><Megaphone size={18} /> Banners</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'promocoes' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('promocoes')}><Percent size={18} /> Promoções</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'eventos' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('eventos')}><Calendar size={18} /> Eventos</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'chat' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('chat')}><MessageCircle size={18} /> Chat {chatUnread > 0 ? `(${chatUnread})` : ''}</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'contato' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('contato')}><Phone size={18} /> Contato</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'lojas' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('lojas')}><Layers size={18} /> Gerir Lojas</button>
         </nav>
         <div style={styles.sidebarFooter}>
           <div style={styles.sidebarFooterDot} />
           Empresa GMarket Lda
         </div>
+        <button type="button" className="gm-sidebar-logout" onClick={() => void logout()}>
+          <LogOut size={16} /> Terminar sessão
+        </button>
       </aside>
 
-      <main style={styles.mainContent}>
+      <main className="gm-main" style={styles.mainContent}>
+        {activeTab === 'more' && (
+          <section className="gm-more-page gm-page-screen">
+            <header className="gm-native-header">
+              <p className="gm-native-eyebrow">Módulos</p>
+              <h1 className="gm-native-title">Mais</h1>
+              <p className="gm-native-subtitle">Gestão avançada da operação</p>
+            </header>
+            <div className="gm-more-list">
+              {moreTabs.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="gm-more-item"
+                    onClick={() => goToTab(item.id)}
+                  >
+                    <span className="gm-more-icon"><Icon size={20} /></span>
+                    <span className="gm-more-copy">
+                      <strong>{item.label}</strong>
+                      <small>{item.hint}</small>
+                    </span>
+                    <span className="gm-more-chevron">›</span>
+                  </button>
+                );
+              })}
+            </div>
+            {user?.email ? (
+              <p className="gm-more-account">Sessão: {user.email}</p>
+            ) : null}
+            <button type="button" className="gm-more-logout" onClick={() => void logout()}>
+              <LogOut size={16} /> Terminar sessão
+            </button>
+          </section>
+        )}
+
+        {!isPrimaryTab && activeTab !== 'more' ? (
+          <button type="button" className="gm-mobile-back" onClick={() => goToTab('more')}>
+            ‹ Mais
+          </button>
+        ) : null}
+
         {activeTab === 'dashboard' && (
-          <div style={{ animation: 'fadeIn 0.35s ease' }}>
-            <header style={styles.topHeader}>
+          <div className="gm-page-screen" style={{ animation: 'fadeIn 0.35s ease' }}>
+            <header className="gm-page-header gm-native-header" style={styles.topHeader}>
               <div>
                 <p style={styles.headerEyebrow}>Visão geral</p>
-                <h1 style={styles.headerTitle}>Painel Corporativo de Auditoria</h1>
-                <p style={styles.headerSubtitle}>Métricas em tempo real da infraestrutura Cloud</p>
+                <h1 style={styles.headerTitle}>Início</h1>
+                <p style={styles.headerSubtitle}>Operação GMarket em tempo real</p>
               </div>
               <button className="gm-refresh-btn" style={styles.refreshButton} onClick={() => void fetchLiveMetrics()} disabled={loading}>
-                <RefreshCw size={16} /> {loading ? 'A sincronizar...' : 'Sincronizar Supabase'}
+                <RefreshCw size={16} /> {loading ? 'A sincronizar...' : 'Atualizar'}
               </button>
             </header>
 
@@ -567,7 +677,7 @@ export default function App() {
             </section>
           </div>
         )}
-        {activeTab === 'pedidos' && <OrdersPanel apiBaseUrl={API_BASE_URL} />}
+        {activeTab === 'pedidos' && <OrdersPanel apiBaseUrl={API_BASE_URL} refreshToken={orderRefreshToken} />}
 
         {activeTab === 'utilizadores' && <UsersPanel apiBaseUrl={API_BASE_URL} styles={styles} />}
 
@@ -923,6 +1033,35 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <nav className="gm-bottom-tabs" aria-label="Navegação principal">
+        <button type="button" className={`gm-tab${activeTab === 'dashboard' ? ' gm-tab-active' : ''}`} onClick={() => goToTab('dashboard')}>
+          <LayoutDashboard size={22} />
+          <span>Início</span>
+        </button>
+        <button type="button" className={`gm-tab${activeTab === 'pedidos' ? ' gm-tab-active' : ''}`} onClick={() => goToTab('pedidos')}>
+          <span className="gm-tab-icon-wrap">
+            <Package size={22} />
+            {orderAlertCount > 0 ? <i className="gm-tab-badge">{orderAlertCount > 9 ? '9+' : orderAlertCount}</i> : null}
+          </span>
+          <span>Pedidos</span>
+        </button>
+        <button type="button" className={`gm-tab${activeTab === 'produtos' ? ' gm-tab-active' : ''}`} onClick={() => goToTab('produtos')}>
+          <ShoppingBag size={22} />
+          <span>Produtos</span>
+        </button>
+        <button type="button" className={`gm-tab${activeTab === 'chat' ? ' gm-tab-active' : ''}`} onClick={() => goToTab('chat')}>
+          <span className="gm-tab-icon-wrap">
+            <MessageCircle size={22} />
+            {chatUnread > 0 ? <i className="gm-tab-badge">{chatUnread > 9 ? '9+' : chatUnread}</i> : null}
+          </span>
+          <span>Chat</span>
+        </button>
+        <button type="button" className={`gm-tab${moreTabHighlighted ? ' gm-tab-active' : ''}`} onClick={() => goToTab('more')}>
+          <MoreHorizontal size={22} />
+          <span>Mais</span>
+        </button>
+      </nav>
     </div>
   );
 }
