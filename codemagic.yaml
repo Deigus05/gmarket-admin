@@ -19,12 +19,12 @@ workflows:
       vars:
         XCODE_WORKSPACE: App.xcworkspace
         XCODE_SCHEME: App
-        NODE_ENV: production
     scripts:
       - name: Install npm dependencies
         script: |
           set -euo pipefail
-          npm ci || npm install
+          # Não usar NODE_ENV=production aqui: npm omitiria typescript/vite (devDependencies).
+          npm ci --include=dev || npm install --include=dev
       - name: Build web (Vite produção)
         script: |
           set -euo pipefail
