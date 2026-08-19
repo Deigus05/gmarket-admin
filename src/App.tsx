@@ -24,8 +24,9 @@ import ContatoPanel from './components/ContatoPanel';
 import ProductImportPanel from './components/ProductImportPanel';
 import ChatInboxPanel from './components/ChatInboxPanel';
 import AdminLiveAlerts from './components/AdminLiveAlerts';
+import AnalyticsPanel from './components/analytics/AnalyticsPanel';
 import { adminFetch as fetch, API_BASE_URL } from './lib/adminApi';
-import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio, LogOut, MoreHorizontal } from 'lucide-react';
+import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio, LogOut, MoreHorizontal, BarChart3 } from 'lucide-react';
 import { useAdminAuth } from './auth/AuthContext';
 
 console.info('[GMarket Admin] API =', API_BASE_URL);
@@ -60,6 +61,7 @@ function buildWeeklyTrend(total: number) {
 
 const TAB_LABELS: Record<string, string> = {
   dashboard: 'Início',
+  analytics: 'Analytics',
   pedidos: 'Pedidos',
   utilizadores: 'Utilizadores',
   gcoin: 'GCoin / GPay',
@@ -122,7 +124,7 @@ function fulfillmentModeLabel(mode?: StoreFulfillmentMode | null) {
 
 export default function App() {
   const { logout, user } = useAdminAuth();
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'imoveis' | 'produtos' | 'importacao' | 'lojas' | 'pedidos' | 'banners' | 'promocoes' | 'utilizadores' | 'gcoin' | 'eventos' | 'chat' | 'contato' | 'more'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'analytics' | 'imoveis' | 'produtos' | 'importacao' | 'lojas' | 'pedidos' | 'banners' | 'promocoes' | 'utilizadores' | 'gcoin' | 'eventos' | 'chat' | 'contato' | 'more'>('dashboard');
   const [chatUnread, setChatUnread] = useState(0);
   const [orderAlertCount, setOrderAlertCount] = useState(0);
   const [orderRefreshToken, setOrderRefreshToken] = useState(0);
@@ -408,6 +410,7 @@ export default function App() {
 
   const primaryTabs = ['dashboard', 'pedidos', 'produtos', 'chat'] as const;
   const moreTabs = [
+    { id: 'analytics' as const, label: 'Analytics', hint: 'Métricas e conversão', icon: BarChart3 },
     { id: 'utilizadores' as const, label: 'Utilizadores', hint: 'Contas e bloqueios', icon: Users },
     { id: 'gcoin' as const, label: 'GCoin / GPay', hint: 'Carteiras e movimentos', icon: Wallet },
     { id: 'imoveis' as const, label: 'Imóveis', hint: 'Listagens e agências', icon: Home },
@@ -479,6 +482,7 @@ export default function App() {
         </div>
         <nav style={styles.sidebarMenu}>
           <button type="button" className={`gm-nav-btn${activeTab === 'dashboard' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('dashboard')}><LayoutDashboard size={18} /> Painel Geral</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'analytics' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('analytics')}><BarChart3 size={18} /> Analytics</button>
           <button type="button" className={`gm-nav-btn${activeTab === 'pedidos' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('pedidos')}><Package size={18} /> Pedidos {orderAlertCount > 0 ? `(${orderAlertCount})` : ''}</button>
           <button type="button" className={`gm-nav-btn${activeTab === 'utilizadores' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('utilizadores')}><Users size={18} /> Utilizadores</button>
           <button type="button" className={`gm-nav-btn${activeTab === 'gcoin' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('gcoin')}><Wallet size={18} /> GCoin / GPay</button>
@@ -677,6 +681,7 @@ export default function App() {
             </section>
           </div>
         )}
+        {activeTab === 'analytics' && <AnalyticsPanel apiBaseUrl={API_BASE_URL} styles={styles} />}
         {activeTab === 'pedidos' && <OrdersPanel apiBaseUrl={API_BASE_URL} refreshToken={orderRefreshToken} />}
 
         {activeTab === 'utilizadores' && <UsersPanel apiBaseUrl={API_BASE_URL} styles={styles} />}

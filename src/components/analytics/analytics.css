@@ -1,0 +1,150 @@
+.gm-analytics-period {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  background: var(--gm-surface);
+  border: 1px solid var(--gm-border);
+  border-radius: 16px;
+  box-shadow: var(--gm-shadow-sm);
+}
+
+.gm-analytics-period-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--gm-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gm-analytics-period-row select,
+.gm-analytics-period-row input,
+.gm-analytics-search input,
+.gm-analytics-toolbar select {
+  border: 1px solid var(--gm-border-strong);
+  background: var(--gm-surface-2);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--gm-text);
+}
+
+.gm-analytics-period-row button,
+.gm-analytics-export-btn {
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 14px;
+  background: linear-gradient(180deg, #0369a1, #0c4a6e);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gm-analytics-period-label {
+  margin-left: auto;
+  color: var(--gm-text);
+}
+
+.gm-analytics-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.gm-analytics-pills button,
+.gm-analytics-grain button {
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text-muted);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.gm-analytics-pills button.is-active,
+.gm-analytics-grain button.is-active {
+  background: var(--gm-accent-light);
+  color: var(--gm-primary);
+  border-color: transparent;
+}
+
+.gm-analytics-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.gm-analytics-list,
+.gm-analytics-funnel {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.gm-analytics-list li,
+.gm-analytics-funnel li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--gm-surface-2);
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.gm-analytics-funnel li {
+  justify-content: space-between;
+}
+
+.gm-analytics-error {
+  color: var(--gm-danger);
+  background: var(--gm-danger-bg);
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+
+.gm-analytics-toolbar,
+.gm-analytics-grain,
+.gm-analytics-export,
+.gm-analytics-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.gm-analytics-search {
+  padding: 10px 12px;
+  background: var(--gm-surface);
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+}
+
+.gm-analytics-search input {
+  flex: 1;
+  min-width: 180px;
+  border: 0;
+  background: transparent;
+}
+
+.gm-analytics-table-wrap {
+  overflow-x: auto;
+}
+
+@media (max-width: 960px) {
+  .gm-analytics-period-label {
+    margin-left: 0;
+    width: 100%;
+  }
+}
