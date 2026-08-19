@@ -48,6 +48,7 @@ export interface EnrichedProduct {
   preco_gpay: number;
   stock: number;
   marca?: string | null;
+  search_tags?: string[] | null;
   descricao?: string | null;
   description?: string | null;
   garantia?: string | null;

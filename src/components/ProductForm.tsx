@@ -43,6 +43,7 @@ interface ProductFormProps {
 const emptyValues = {
   title: '',
   marca: '',
+  searchTags: '',
   description: '',
   garantia: '',
   deliveryFee: '1500',
@@ -254,6 +255,7 @@ export default function ProductForm({
     setValues({
       title: product.titulo || '',
       marca: product.marca || '',
+      searchTags: Array.isArray(product.search_tags) ? product.search_tags.join(', ') : '',
       description: product.descricao || product.description || '',
       garantia: product.garantia || '',
       deliveryFee:
@@ -472,6 +474,7 @@ export default function ProductForm({
     const formData = new FormData();
     formData.append('titulo', values.title.trim());
     formData.append('marca', values.marca.trim());
+    formData.append('search_tags', values.searchTags);
     formData.append('descricao', values.description.trim());
     formData.append('garantia', values.garantia.trim());
     formData.append('delivery_fee', values.deliveryFee.trim() || '0');
@@ -645,6 +648,16 @@ export default function ProductForm({
                 <input placeholder="Ex: Apple, Samsung, Nike"
                   value={values.marca}
                   onChange={event => setValues(current => ({ ...current, marca: event.target.value }))} />
+              </label>
+              <label className="catalog-span-full">Tags de pesquisa
+                <input
+                  placeholder="Digite palavras-chave que os clientes podem usar para encontrar este produto"
+                  value={values.searchTags}
+                  onChange={event => setValues(current => ({ ...current, searchTags: event.target.value }))}
+                />
+                <small className="catalog-help">
+                  Adicione palavras que os clientes podem pesquisar para encontrar este produto. Separe por vírgulas. Ex: zara, perfume, red vanilla, fragrância, feminino
+                </small>
               </label>
               <label>Categoria
                 <select value={categoryId} onChange={event => handleCategoryChange(event.target.value)}>
