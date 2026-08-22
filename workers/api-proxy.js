@@ -12,6 +12,15 @@ export default {
     const path = url.pathname + url.search;
 
     if (path.startsWith('/api/') || path.startsWith('/socket.io')) {
+      const corsHeaders = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': 'Authorization, Content-Type',
+        'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+      };
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
+
       const target = new URL(path, RAILWAY);
       const headers = new Headers(request.headers);
       headers.delete('host');
@@ -31,13 +40,9 @@ export default {
 
       const upstream = await fetch(target, init);
       const outHeaders = new Headers(upstream.headers);
-      outHeaders.set('access-control-allow-origin', '*');
-      outHeaders.set('access-control-allow-headers', 'Authorization, Content-Type');
-      outHeaders.set('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-
-      if (request.method === 'OPTIONS') {
-        return new Response(null, { status: 204, headers: outHeaders });
-      }
+      outHeaders.set('access-control-allow-origin', corsHeaders['access-control-allow-origin']);
+      outHeaders.set('access-control-allow-headers', corsHeaders['access-control-allow-headers']);
+      outHeaders.set('access-control-allow-methods', corsHeaders['access-control-allow-methods']);
 
       return new Response(upstream.body, {
         status: upstream.status,

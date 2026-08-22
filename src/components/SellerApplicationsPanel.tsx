@@ -143,7 +143,7 @@ export default function SellerApplicationsPanel({
         setErrorMsg(
           response.status === 404
             ? 'A API ainda está a atualizar. Espera um minuto e carrega de novo.'
-            : 'Sem ligação ao backend.',
+            : `Não foi possível ler a resposta da API (${response.status || 'rede'}).`,
         );
         setItems([]);
         onPendingChange?.(0);
