@@ -138,7 +138,17 @@ export default function SellerApplicationsPanel({
       if (kind !== 'all') params.set('kind', kind);
       if (queue === 'pending') params.set('status', 'submitted,under_review');
       const response = await fetch(`${apiBaseUrl}/api/admin/seller/applications?${params.toString()}`);
-      const result = await response.json();
+      const result = await response.json().catch(() => null) as { success?: boolean; message?: string; data?: ApplicationListItem[] } | null;
+      if (!result) {
+        setErrorMsg(
+          response.status === 404
+            ? 'A API ainda está a atualizar. Espera um minuto e carrega de novo.'
+            : 'Sem ligação ao backend.',
+        );
+        setItems([]);
+        onPendingChange?.(0);
+        return;
+      }
       if (!response.ok || !result.success) {
         setErrorMsg(result.message || 'Não foi possível carregar os pedidos.');
         setItems([]);
