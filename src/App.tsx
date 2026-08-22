@@ -21,12 +21,13 @@ import UsersPanel from './components/UsersPanel';
 import GCoinPanel from './components/GCoinPanel';
 import EventsPanel from './components/EventsPanel';
 import ContatoPanel from './components/ContatoPanel';
+import SellerApplicationsPanel from './components/SellerApplicationsPanel';
 import ProductImportPanel from './components/ProductImportPanel';
 import ChatInboxPanel from './components/ChatInboxPanel';
 import AdminLiveAlerts from './components/AdminLiveAlerts';
 import AnalyticsPanel from './components/analytics/AnalyticsPanel';
 import { adminFetch as fetch, API_BASE_URL } from './lib/adminApi';
-import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio, LogOut, MoreHorizontal, BarChart3 } from 'lucide-react';
+import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio, LogOut, MoreHorizontal, BarChart3, Store } from 'lucide-react';
 import { useAdminAuth } from './auth/AuthContext';
 
 console.info('[GMarket Admin] API =', API_BASE_URL);
@@ -74,6 +75,7 @@ const TAB_LABELS: Record<string, string> = {
   chat: 'Chat',
   contato: 'Contato',
   lojas: 'Lojas',
+  vendedores: 'Vendedores',
   more: 'Mais',
 };
 
@@ -124,9 +126,10 @@ function fulfillmentModeLabel(mode?: StoreFulfillmentMode | null) {
 
 export default function App() {
   const { logout, user } = useAdminAuth();
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'analytics' | 'imoveis' | 'produtos' | 'importacao' | 'lojas' | 'pedidos' | 'banners' | 'promocoes' | 'utilizadores' | 'gcoin' | 'eventos' | 'chat' | 'contato' | 'more'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'analytics' | 'imoveis' | 'produtos' | 'importacao' | 'lojas' | 'pedidos' | 'banners' | 'promocoes' | 'utilizadores' | 'gcoin' | 'eventos' | 'chat' | 'contato' | 'vendedores' | 'more'>('dashboard');
   const [chatUnread, setChatUnread] = useState(0);
   const [orderAlertCount, setOrderAlertCount] = useState(0);
+  const [sellerAlertCount, setSellerAlertCount] = useState(0);
   const [orderRefreshToken, setOrderRefreshToken] = useState(0);
   const [productsList, setProductsList] = useState<Product[]>([]);
   const [storesList, setStoresList] = useState<Store[]>([]);
@@ -377,18 +380,22 @@ export default function App() {
   };
 
   useEffect(() => {
-    // Métricas só no dashboard; produtos/lojas sob demanda por separador.
+    // Métricas só no dashboard; catálogo (produtos/lojas) em todos os ecrãs que o usam.
     if (activeTab === 'dashboard') {
       void fetchLiveMetrics();
       return;
     }
-    if (activeTab === 'produtos' || activeTab === 'importacao') {
-      void fetchLiveProducts({ silent: true });
-      return;
-    }
-    if (activeTab === 'lojas') {
-      void fetchLiveStores();
-    }
+    const needsProducts = activeTab === 'produtos'
+      || activeTab === 'importacao'
+      || activeTab === 'banners'
+      || activeTab === 'promocoes';
+    const needsStores = activeTab === 'produtos'
+      || activeTab === 'importacao'
+      || activeTab === 'lojas'
+      || activeTab === 'banners'
+      || activeTab === 'promocoes';
+    if (needsProducts) void fetchLiveProducts({ silent: true });
+    if (needsStores) void fetchLiveStores();
   }, [activeTab]);
 
   // Atualiza o contador de pessoas no app a cada 5s enquanto o Painel Geral está aberto.
@@ -400,11 +407,33 @@ export default function App() {
     return () => clearInterval(timer);
   }, [activeTab]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadPendingSellers = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/admin/seller/pending-count`);
+        const result = await response.json();
+        if (!cancelled && result?.success) {
+          setSellerAlertCount(Number(result.data?.total || 0));
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+    void loadPendingSellers();
+    const timer = setInterval(() => { void loadPendingSellers(); }, 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
   // Socket em tempo real: presença, mensagens de suporte e pedidos novos.
   // (gerido em AdminLiveAlerts)
 
   const goToTab = (tab: typeof activeTab) => {
     if (tab === 'pedidos') setOrderAlertCount(0);
+    if (tab === 'vendedores') setSellerAlertCount(0);
     setActiveTab(tab);
   };
 
@@ -419,6 +448,7 @@ export default function App() {
     { id: 'promocoes' as const, label: 'Promoções', hint: 'Campanhas e códigos', icon: Percent },
     { id: 'eventos' as const, label: 'Eventos', hint: 'Bilhetes e agendas', icon: Calendar },
     { id: 'contato' as const, label: 'Contato', hint: 'Pedidos de contacto', icon: Phone },
+    { id: 'vendedores' as const, label: 'Vendedores', hint: 'Fornecedores e lojas', icon: Store },
     { id: 'lojas' as const, label: 'Lojas', hint: 'Parceiros e perfil', icon: Layers },
   ];
   const isPrimaryTab = (primaryTabs as readonly string[]).includes(activeTab);
@@ -450,6 +480,9 @@ export default function App() {
         onNewOrder={() => {
           setOrderAlertCount((count) => count + 1);
           setOrderRefreshToken((token) => token + 1);
+        }}
+        onNewSeller={() => {
+          setSellerAlertCount((count) => count + 1);
         }}
       />
       <header className="gm-mobile-topbar">
@@ -494,6 +527,7 @@ export default function App() {
           <button type="button" className={`gm-nav-btn${activeTab === 'eventos' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('eventos')}><Calendar size={18} /> Eventos</button>
           <button type="button" className={`gm-nav-btn${activeTab === 'chat' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('chat')}><MessageCircle size={18} /> Chat {chatUnread > 0 ? `(${chatUnread})` : ''}</button>
           <button type="button" className={`gm-nav-btn${activeTab === 'contato' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('contato')}><Phone size={18} /> Contato</button>
+          <button type="button" className={`gm-nav-btn${activeTab === 'vendedores' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('vendedores')}><Store size={18} /> Vendedores {sellerAlertCount > 0 ? `(${sellerAlertCount})` : ''}</button>
           <button type="button" className={`gm-nav-btn${activeTab === 'lojas' ? ' gm-nav-btn-active' : ''}`} style={styles.menuBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => goToTab('lojas')}><Layers size={18} /> Gerir Lojas</button>
         </nav>
         <div style={styles.sidebarFooter}>
@@ -690,7 +724,14 @@ export default function App() {
 
         {activeTab === 'imoveis' && <PropertiesPanel apiBaseUrl={API_BASE_URL} styles={styles} />}
 
-        {activeTab === 'banners' && <BannersPanel apiBaseUrl={API_BASE_URL} styles={styles} />}
+        {activeTab === 'banners' && (
+          <BannersPanel
+            apiBaseUrl={API_BASE_URL}
+            styles={styles}
+            products={productsList}
+            stores={storesList}
+          />
+        )}
 
         {activeTab === 'promocoes' && (
           <PromotionsPanel
@@ -706,6 +747,14 @@ export default function App() {
         {activeTab === 'chat' && <ChatInboxPanel onUnreadChange={setChatUnread} />}
 
         {activeTab === 'contato' && <ContatoPanel apiBaseUrl={API_BASE_URL} styles={styles} />}
+
+        {activeTab === 'vendedores' && (
+          <SellerApplicationsPanel
+            apiBaseUrl={API_BASE_URL}
+            styles={styles}
+            onPendingChange={setSellerAlertCount}
+          />
+        )}
 
         {activeTab === 'produtos' && (
           <div style={{ animation: 'fadeIn 0.2s' }}>

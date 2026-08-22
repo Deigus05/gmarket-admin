@@ -449,6 +449,10 @@ textarea {
   background: linear-gradient(180deg, #166534 0%, #0b1628 100%);
 }
 
+.gm-admin-alert-seller {
+  background: linear-gradient(180deg, #9a3412 0%, #0b1628 100%);
+}
+
 .gm-admin-alert-icon {
   display: grid;
   place-items: center;
@@ -803,6 +807,10 @@ textarea {
 
 .gm-admin-alert-order {
   background: linear-gradient(180deg, #166534 0%, #0b1628 100%);
+}
+
+.gm-admin-alert-seller {
+  background: linear-gradient(180deg, #9a3412 0%, #0b1628 100%);
 }
 
 .gm-admin-alert-icon {

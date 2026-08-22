@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
-export type AdminAlertKind = 'chat' | 'order';
+export type AdminAlertKind = 'chat' | 'order' | 'seller';
 
 export type AdminAlert = {
   id: string;
