@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, ImagePlus, Plus, PlusCircle, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, ImagePlus, Plus, PlusCircle, Trash2, Video, X } from 'lucide-react';
 import type {
   CatalogCategory,
   EnrichedProduct,
   GalleryImage,
   ProductDimension,
   ProductVariant,
+  ProductVideo,
 } from '../types/catalog';
 import { adminFetch as fetch } from '../lib/adminApi';
 import { reconcileVariants } from '../utils/variants';
@@ -53,6 +54,28 @@ const emptyValues = {
   stock: '',
 };
 
+const VIDEO_MAX_SECONDS = 30;
+const VIDEO_MAX_BYTES = 12 * 1024 * 1024;
+const VIDEO_MIME = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+
+function readVideoDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const el = document.createElement('video');
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => {
+      const duration = Number.isFinite(el.duration) ? el.duration : 0;
+      URL.revokeObjectURL(url);
+      resolve(duration);
+    };
+    el.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Não foi possível ler o vídeo.'));
+    };
+    el.src = url;
+  });
+}
+
 export default function ProductForm({
   apiBaseUrl,
   editingProductId,
@@ -78,8 +101,10 @@ export default function ProductForm({
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({});
   const [gallery, setGallery] = useState<GalleryImage[]>([]);
+  const [video, setVideo] = useState<ProductVideo | null>(null);
   const [addingField, setAddingField] = useState(false);
   const galleryRef = useRef<GalleryImage[]>([]);
+  const videoRef = useRef<ProductVideo | null>(null);
   const onCancelEditRef = useRef(onCancelEdit);
 
   const selectedCategory = categories.find(category => category.id === categoryId);
@@ -169,6 +194,10 @@ export default function ProductForm({
   }, [gallery]);
 
   useEffect(() => {
+    videoRef.current = video;
+  }, [video]);
+
+  useEffect(() => {
     onCancelEditRef.current = onCancelEdit;
   }, [onCancelEdit]);
 
@@ -176,6 +205,7 @@ export default function ProductForm({
     galleryRef.current.forEach(image => {
       if (image.kind === 'new') URL.revokeObjectURL(image.url);
     });
+    if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
   }, []);
 
   useEffect(() => {
@@ -227,14 +257,15 @@ export default function ProductForm({
     });
   }, [selectedCategory]);
 
-  function releaseNewImages() {
+  function releaseNewMedia() {
     galleryRef.current.forEach(image => {
       if (image.kind === 'new') URL.revokeObjectURL(image.url);
     });
+    if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
   }
 
   function resetForm(notifyCancel = false) {
-    releaseNewImages();
+    releaseNewMedia();
     setValues(emptyValues);
     setCategoryId('');
     setStoreId('');
@@ -247,11 +278,12 @@ export default function ProductForm({
     setVariants([]);
     setOptionDrafts({});
     setGallery([]);
+    setVideo(null);
     if (notifyCancel) onCancelEdit();
   }
 
   function populateForEdit(product: EnrichedProduct) {
-    releaseNewImages();
+    releaseNewMedia();
     setValues({
       title: product.titulo || '',
       marca: product.marca || '',
@@ -300,6 +332,8 @@ export default function ProductForm({
       kind: 'existing' as const,
       url,
     })));
+    const existingVideo = (product.video_urls || []).find(Boolean);
+    setVideo(existingVideo ? { kind: 'existing', url: existingVideo } : null);
   }
 
   function handleCategoryChange(nextId: string) {
@@ -404,6 +438,40 @@ export default function ProductForm({
     setGallery(current => [...current, ...additions]);
   }
 
+  async function handleVideo(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    if (!VIDEO_MIME.has(file.type)) {
+      alert(`${file.name}: use MP4, WebM ou MOV.`);
+      return;
+    }
+    if (file.size > VIDEO_MAX_BYTES) {
+      alert(`${file.name}: o vídeo deve ter no máximo 12 MB.`);
+      return;
+    }
+    try {
+      const duration = await readVideoDuration(file);
+      if (duration > VIDEO_MAX_SECONDS) {
+        alert('O vídeo deve ter no máximo 30 segundos.');
+        return;
+      }
+    } catch {
+      alert('Não foi possível ler a duração do vídeo.');
+      return;
+    }
+    if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
+    setVideo({
+      kind: 'new',
+      file,
+      url: URL.createObjectURL(file),
+    });
+  }
+
+  function removeVideo() {
+    if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
+    setVideo(null);
+  }
+
   function removeImage(index: number) {
     setGallery(current => {
       const removed = current[index];
@@ -493,6 +561,10 @@ export default function ProductForm({
       formData.append('kept_image_urls', JSON.stringify(
         gallery.filter(image => image.kind === 'existing').map(image => image.url),
       ));
+    }
+    if (video?.kind === 'new') formData.append('videos', video.file);
+    if (editingProductId) {
+      formData.append('kept_video_urls', JSON.stringify(video?.kind === 'existing' ? [video.url] : []));
     }
 
     if (selectedCategory) {
@@ -967,9 +1039,35 @@ export default function ProductForm({
             )}
           </section>
 
+          <section className="catalog-section">
+            <h4>{selectedCategory ? '5' : '3'}. Vídeo do produto ({video ? 1 : 0}/1)</h4>
+            <label className="catalog-file-picker">
+              <Video size={20} /> {video ? 'Substituir vídeo' : 'Adicionar vídeo'} MP4, WebM ou MOV
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" hidden
+                onChange={event => {
+                  void handleVideo(event.target.files);
+                  event.currentTarget.value = '';
+                }} />
+            </label>
+            <small>Máximo de 30 segundos e 12 MB. O ficheiro deve ser leve.</small>
+            {video && (
+              <div className="catalog-gallery">
+                <div className="catalog-image-card catalog-video-card">
+                  <video src={video.url} controls muted playsInline />
+                  <span>{video.kind === 'existing' ? 'Atual' : 'Novo'}</span>
+                  <div>
+                    <button type="button" title="Remover" className="danger" onClick={removeVideo}>
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
           {activeDimensions.length > 0 && (
             <section className="catalog-section">
-              <h4>5. Matriz de combinações ({variants.length})</h4>
+              <h4>6. Matriz de combinações ({variants.length})</h4>
               <div className="variant-table-wrap">
                 <table className="variant-table">
                   <thead><tr>

@@ -60,6 +60,7 @@ export interface EnrichedProduct {
   group_label?: string | null;
   images?: string[];
   image_urls?: string[];
+  video_urls?: string[];
   specifications?: Array<{
     attribute_id: string;
     key?: string;
@@ -87,3 +88,7 @@ export interface EnrichedProduct {
 export type GalleryImage =
   | { key: string; kind: 'existing'; url: string }
   | { key: string; kind: 'new'; file: File; url: string };
+
+export type ProductVideo =
+  | { kind: 'existing'; url: string }
+  | { kind: 'new'; file: File; url: string };
