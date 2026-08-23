@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, PlusCircle, Trash2, Ticket } from 'lucide-react';
 import { adminFetch as fetch } from '../lib/adminApi';
+import { CatalogBadge, CatalogCard, CatalogChip, CatalogEmpty, CatalogGrid, CatalogToolbar } from './catalog/CatalogBrowser';
 
 type Guest = {
   id?: string;
@@ -114,6 +115,7 @@ export default function EventsPanel({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [section, setSection] = useState<'events' | 'tickets'>('events');
+  const [formOpen, setFormOpen] = useState(false);
 
   const fetchEvents = async () => {
     setLoading(true);
@@ -183,11 +185,16 @@ export default function EventsPanel({
       guestsText: guestsToText(event.guests || []),
     });
     setSection('events');
+    setFormOpen(true);
+    window.setTimeout(() => {
+      document.getElementById('event-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
   };
 
   const resetForm = () => {
     setEditingId(null);
     setForm(emptyForm);
+    setFormOpen(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -339,7 +346,58 @@ export default function EventsPanel({
 
       {section === 'events' ? (
         <>
-          <form style={styles.propertyForm} onSubmit={handleSubmit}>
+          <div className="gm-catalog-section">
+            <CatalogToolbar
+              title={loading ? 'Eventos (a carregar...)' : 'Eventos'}
+              count={events.length}
+              addLabel="Adicionar evento"
+              formOpen={formOpen}
+              onAdd={() => {
+                setEditingId(null);
+                setForm(emptyForm);
+                setFormOpen(true);
+                window.setTimeout(() => {
+                  document.getElementById('event-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 50);
+              }}
+              onCancel={resetForm}
+            />
+            {events.length === 0 && !loading ? (
+              <CatalogEmpty>Nenhum evento ainda. Clique em Adicionar evento.</CatalogEmpty>
+            ) : (
+              <CatalogGrid>
+                {events.map((event) => (
+                  <CatalogCard
+                    key={event.id}
+                    image={event.images?.[0]}
+                    faded={event.active === false}
+                    title={event.title}
+                    subtitle={`${event.typeLabel} · ${event.venue} · ${event.day} ${event.month} · ${event.startTime}`}
+                    badges={(
+                      <>
+                        <CatalogBadge tone="purple">{event.priceLabel || `${event.priceCfa} CFA`}</CatalogBadge>
+                        {event.featured ? <CatalogBadge tone="warn">Destaque</CatalogBadge> : null}
+                        <CatalogBadge tone={event.active !== false ? 'ok' : 'neutral'}>
+                          {event.active !== false ? 'Ativo' : 'Inativo'}
+                        </CatalogBadge>
+                      </>
+                    )}
+                    actions={(
+                      <>
+                        <CatalogChip onClick={() => startEdit(event)}>Editar</CatalogChip>
+                        <CatalogChip tone="danger" onClick={() => void handleDelete(event.id)}>
+                          <Trash2 size={14} /> Apagar
+                        </CatalogChip>
+                      </>
+                    )}
+                  />
+                ))}
+              </CatalogGrid>
+            )}
+          </div>
+
+          {formOpen ? (
+          <form id="event-form" style={styles.propertyForm} onSubmit={handleSubmit}>
             <div style={styles.formSectionTitle}>
               <PlusCircle size={18} /> {editingId ? 'Editar evento' : 'Novo evento'}
             </div>
@@ -553,61 +611,7 @@ export default function EventsPanel({
               ) : null}
             </div>
           </form>
-
-          <div style={styles.chartBox}>
-            <h4 style={styles.chartTitle}>
-              Eventos {loading ? '(a carregar...)' : `(${events.length})`}
-            </h4>
-            <table style={styles.adminTable}>
-              <thead>
-                <tr>
-                  <th style={styles.tableTh}>Título</th>
-                  <th style={styles.tableTh}>Data</th>
-                  <th style={styles.tableTh}>Preço</th>
-                  <th style={styles.tableTh}>Pagamento</th>
-                  <th style={styles.tableTh}>Flags</th>
-                  <th style={styles.tableTh}>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((event) => (
-                  <tr key={event.id}>
-                    <td style={styles.tableTd}>
-                      <strong>{event.title}</strong>
-                      <div style={{ color: '#8E8E93', fontSize: 12 }}>
-                        {event.typeLabel} · {event.venue}
-                      </div>
-                    </td>
-                    <td style={styles.tableTd}>
-                      {event.day} {event.month} · {event.startTime}
-                    </td>
-                    <td style={styles.tableTd}>{event.priceLabel}</td>
-                    <td style={styles.tableTd}>{event.paymentPhone || '—'}</td>
-                    <td style={styles.tableTd}>
-                      {event.featured ? '★ ' : ''}
-                      {event.active ? 'Ativo' : 'Inativo'}
-                    </td>
-                    <td style={styles.tableTd}>
-                      <button
-                        type="button"
-                        style={styles.refreshButton}
-                        onClick={() => startEdit(event)}
-                      >
-                        Editar
-                      </button>{' '}
-                      <button
-                        type="button"
-                        style={{ ...styles.refreshButton, color: '#B71C1C' }}
-                        onClick={() => void handleDelete(event.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          ) : null}
         </>
       ) : (
         <div style={styles.chartBox}>

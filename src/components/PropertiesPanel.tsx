@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, PlusCircle, ShieldCheck } from 'lucide-react';
 import { adminFetch as fetch } from '../lib/adminApi';
+import { CatalogBadge, CatalogCard, CatalogChip, CatalogEmpty, CatalogGrid, CatalogToolbar } from './catalog/CatalogBrowser';
 
 type Property = {
   id: string;
@@ -72,6 +73,8 @@ export default function PropertiesPanel({
   const [status, setStatus] = useState('disponivel');
   const [images, setImages] = useState<FileList | null>(null);
   const [saving, setSaving] = useState(false);
+  const [propertyFormOpen, setPropertyFormOpen] = useState(false);
+  const [agencyFormOpen, setAgencyFormOpen] = useState(false);
 
   const [agencyNome, setAgencyNome] = useState('');
   const [agencyPhone, setAgencyPhone] = useState('');
@@ -171,6 +174,7 @@ export default function PropertiesPanel({
       setPhone('');
       setDescription('');
       setImages(null);
+      setPropertyFormOpen(false);
       fetchAll();
     } catch (error) {
       alert(error instanceof Error ? error.message : 'Erro ao salvar imóvel.');
@@ -214,6 +218,7 @@ export default function PropertiesPanel({
       setAgencyEmail('');
       setAgencyCustomerId('');
       setAgencyVerified(false);
+      setAgencyFormOpen(false);
       fetchAll();
     } catch (error) {
       alert(error instanceof Error ? error.message : 'Erro ao criar agência.');
@@ -248,9 +253,92 @@ export default function PropertiesPanel({
         </div>
       </header>
 
-      <form onSubmit={handleAddAgency} style={{ ...styles.propertyForm, marginBottom: 20 }}>
+      <div className="gm-catalog-section">
+        <CatalogToolbar
+          title="Imóveis ativos"
+          count={properties.length}
+          addLabel="Adicionar imóvel"
+          formOpen={propertyFormOpen}
+          onAdd={() => {
+            setPropertyFormOpen(true);
+            window.setTimeout(() => {
+              document.getElementById('property-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 50);
+          }}
+          onCancel={() => setPropertyFormOpen(false)}
+        />
+        {properties.length === 0 ? (
+          <CatalogEmpty>Nenhum imóvel ainda. Clique em Adicionar imóvel.</CatalogEmpty>
+        ) : (
+          <CatalogGrid>
+            {properties.map((p) => (
+              <CatalogCard
+                key={p.id}
+                image={p.image_url}
+                title={p.title}
+                subtitle={`${p.bairro || p.location || '—'} · ${p.owner?.display_name || p.owner_name || p.advertiser || '—'}`}
+                badges={(
+                  <>
+                    <CatalogBadge tone="info">{p.purpose || p.type || '—'}</CatalogBadge>
+                    <CatalogBadge>{p.category || p.subcategory_slug || '—'}</CatalogBadge>
+                    <CatalogBadge tone="ok">{p.status || 'disponivel'}</CatalogBadge>
+                    <CatalogBadge tone="purple">{parseFloat(String(p.price)).toLocaleString()} CFA</CatalogBadge>
+                  </>
+                )}
+                actions={(
+                  <CatalogBadge tone="info">
+                    <Building2 size={14} /> {p.agency_name || 'Sem agência'}
+                  </CatalogBadge>
+                )}
+              />
+            ))}
+          </CatalogGrid>
+        )}
+      </div>
+
+      <div className="gm-catalog-section">
+        <CatalogToolbar
+          title="Agências imobiliárias"
+          count={agencies.length}
+          addLabel="Adicionar agência"
+          formOpen={agencyFormOpen}
+          onAdd={() => {
+            setAgencyFormOpen(true);
+            window.setTimeout(() => {
+              document.getElementById('agency-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 50);
+          }}
+          onCancel={() => setAgencyFormOpen(false)}
+        />
+        {agencies.length === 0 ? (
+          <CatalogEmpty>Nenhuma agência ainda.</CatalogEmpty>
+        ) : (
+          <CatalogGrid>
+            {agencies.map((agency) => (
+              <CatalogCard
+                key={agency.id}
+                title={agency.nome}
+                subtitle={agency.telefone || agency.email || 'Sem contacto'}
+                badges={(
+                  <CatalogBadge tone={agency.verified ? 'ok' : 'warn'}>
+                    {agency.verified ? 'Verificada' : 'Sem selo'}
+                  </CatalogBadge>
+                )}
+                actions={(
+                  <CatalogChip onClick={() => void toggleVerified(agency)}>
+                    {agency.verified ? 'Remover selo' : 'Verificar'}
+                  </CatalogChip>
+                )}
+              />
+            ))}
+          </CatalogGrid>
+        )}
+      </div>
+
+      {agencyFormOpen ? (
+      <form id="agency-form" onSubmit={handleAddAgency} style={{ ...styles.propertyForm, marginBottom: 20 }}>
         <h3 style={styles.formSectionTitle}>
-          <ShieldCheck size={18} /> Agências imobiliárias
+          <ShieldCheck size={18} /> Nova agência imobiliária
         </h3>
         <div style={styles.formGrid}>
           <div style={styles.inputGroup}>
@@ -277,36 +365,11 @@ export default function PropertiesPanel({
         <button type="submit" style={styles.submitFormBtn} disabled={savingAgency}>
           {savingAgency ? 'A guardar...' : 'Criar agência'}
         </button>
-
-        <div style={{ marginTop: 16, overflowX: 'auto' }}>
-          <table style={styles.adminTable}>
-            <thead>
-              <tr style={styles.tableThRow}>
-                <th style={styles.tableTh}>Agência</th>
-                <th style={styles.tableTh}>Contacto</th>
-                <th style={styles.tableTh}>Verificada</th>
-                <th style={styles.tableTh}>Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {agencies.map((agency) => (
-                <tr key={agency.id} style={styles.tableTdRow}>
-                  <td style={{ ...styles.tableTd, fontWeight: 700 }}>{agency.nome}</td>
-                  <td style={styles.tableTd}>{agency.telefone || agency.email || '—'}</td>
-                  <td style={styles.tableTd}>{agency.verified ? 'Sim' : 'Não'}</td>
-                  <td style={styles.tableTd}>
-                    <button type="button" style={styles.submitFormBtn} onClick={() => toggleVerified(agency)}>
-                      {agency.verified ? 'Remover selo' : 'Verificar'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </form>
+      ) : null}
 
-      <form onSubmit={handleAddProperty} style={styles.propertyForm}>
+      {propertyFormOpen ? (
+      <form id="property-form" onSubmit={handleAddProperty} style={styles.propertyForm}>
         <h3 style={styles.formSectionTitle}>
           <PlusCircle size={18} /> Lançar propriedade
         </h3>
@@ -388,46 +451,7 @@ export default function PropertiesPanel({
           {saving ? 'A publicar...' : 'Publicar imóvel'}
         </button>
       </form>
-
-      <div style={styles.chartBox}>
-        <h4 style={styles.chartTitle}>Imóveis ativos ({properties.length})</h4>
-        <table style={styles.adminTable}>
-          <thead>
-            <tr style={styles.tableThRow}>
-              <th style={styles.tableTh}>Imóvel</th>
-              <th style={styles.tableTh}>Agência</th>
-              <th style={styles.tableTh}>Anunciante</th>
-              <th style={styles.tableTh}>Finalidade</th>
-              <th style={styles.tableTh}>Categoria</th>
-              <th style={styles.tableTh}>Local</th>
-              <th style={styles.tableTh}>Estado</th>
-              <th style={styles.tableTh}>Preço</th>
-            </tr>
-          </thead>
-          <tbody>
-            {properties.map((p) => (
-              <tr key={p.id} style={styles.tableTdRow}>
-                <td style={{ ...styles.tableTd, fontWeight: 700 }}>{p.title}</td>
-                <td style={styles.tableTd}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#0D47A1', fontWeight: 600 }}>
-                    <Building2 size={14} /> {p.agency_name || '—'}
-                  </div>
-                </td>
-                <td style={styles.tableTd}>
-                  {p.owner?.display_name || p.owner_name || p.advertiser || '—'}
-                </td>
-                <td style={styles.tableTd}>{p.purpose || p.type}</td>
-                <td style={styles.tableTd}>{p.category || p.subcategory_slug}</td>
-                <td style={styles.tableTd}>{p.bairro || p.location}</td>
-                <td style={styles.tableTd}>{p.status || 'disponivel'}</td>
-                <td style={{ ...styles.tableTd, fontWeight: 900 }}>
-                  {parseFloat(String(p.price)).toLocaleString()} CFA
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      ) : null}
     </div>
   );
 }

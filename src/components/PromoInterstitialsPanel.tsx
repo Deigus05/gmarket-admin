@@ -91,7 +91,7 @@ const emptyForm: FormState = {
   audience_type: 'all',
   audience_store_id: '',
   audience_customer_ids: [],
-  frequency: 'once_per_day',
+  frequency: 'every_launch',
   starts_at: '',
   ends_at: '',
   sort_order: '0',
@@ -423,7 +423,7 @@ export default function PromoInterstitialsPanel({
         </div>
 
         <div style={sectionBox}>
-          <p style={sectionHead}>1. Imagem (obrigatório)</p>
+          <p style={sectionHead}>1. Imagem (único campo obrigatório)</p>
           <div style={styles.formGrid}>
             <div style={styles.inputGroup}>
               <label style={styles.formLabel}>Ficheiro *</label>
@@ -505,7 +505,7 @@ export default function PromoInterstitialsPanel({
         </div>
 
         <div style={sectionBox}>
-          <p style={sectionHead}>2. Formato e agendamento</p>
+          <p style={sectionHead}>2. Formato e agendamento (opcional)</p>
           <div style={styles.formGrid}>
             <div style={styles.inputGroup}>
               <label style={styles.formLabel}>Formato</label>
@@ -529,6 +529,7 @@ export default function PromoInterstitialsPanel({
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>
+              <span style={styles.fileHint}>Por defeito aparece em cada arranque da app.</span>
             </div>
             <div style={styles.inputGroup}>
               <label style={styles.formLabel}>Ordem (menor = prioridade)</label>
@@ -606,7 +607,9 @@ export default function PromoInterstitialsPanel({
                 value={form.product_id}
                 onChange={(e) => setForm((p) => ({ ...p, product_id: e.target.value }))}
               >
-                <option value="">Sem produto</option>
+                <option value="">
+                  {products.length ? 'Sem produto' : 'A carregar produtos…'}
+                </option>
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>{p.titulo}</option>
                 ))}
@@ -669,7 +672,6 @@ export default function PromoInterstitialsPanel({
                   style={styles.formInput}
                   value={form.audience_store_id}
                   onChange={(e) => setForm((p) => ({ ...p, audience_store_id: e.target.value }))}
-                  required
                 >
                   <option value="">Selecionar loja…</option>
                   {stores.map((s) => (

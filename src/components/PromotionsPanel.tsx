@@ -57,6 +57,43 @@ export default function PromotionsPanel({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [localProducts, setLocalProducts] = useState<Product[]>(products);
+  const [localStores, setLocalStores] = useState<Store[]>(stores);
+
+  useEffect(() => {
+    if (products.length) setLocalProducts(products);
+  }, [products]);
+
+  useEffect(() => {
+    if (stores.length) setLocalStores(stores);
+  }, [stores]);
+
+  useEffect(() => {
+    if (products.length && stores.length) return;
+    let cancelled = false;
+    const loadCatalog = async () => {
+      try {
+        const [productsRes, storesRes] = await Promise.all([
+          fetch(`${apiBaseUrl}/api/products?include_inactive=true&_=${Date.now()}`, { cache: 'no-store' }),
+          fetch(`${apiBaseUrl}/api/stores`),
+        ]);
+        const productsJson = await productsRes.json();
+        const storesJson = await storesRes.json();
+        if (!cancelled && productsJson?.success && Array.isArray(productsJson.data)) {
+          setLocalProducts(productsJson.data);
+        }
+        if (!cancelled && storesJson?.success && Array.isArray(storesJson.data)) {
+          setLocalStores(storesJson.data);
+        }
+      } catch {
+        /* App.tsx also tenta carregar; falha silenciosa aqui. */
+      }
+    };
+    void loadCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, products.length, stores.length]);
 
   const fetchPromotions = async () => {
     setLoading(true);
@@ -216,8 +253,8 @@ export default function PromotionsPanel({
         <PromoCodesPanel
           apiBaseUrl={apiBaseUrl}
           styles={styles}
-          stores={stores}
-          products={products}
+          stores={localStores}
+          products={localProducts}
         />
       ) : null}
 
@@ -225,8 +262,8 @@ export default function PromotionsPanel({
         <PromoInterstitialsPanel
           apiBaseUrl={apiBaseUrl}
           styles={styles}
-          stores={stores}
-          products={products}
+          stores={localStores}
+          products={localProducts}
         />
       ) : null}
 
@@ -265,7 +302,7 @@ export default function PromotionsPanel({
                 required
               >
                 <option value="">Selecionar loja…</option>
-                {stores.map((store) => (
+                {localStores.map((store) => (
                   <option key={store.id} value={store.id}>
                     {store.name}
                   </option>
@@ -280,8 +317,10 @@ export default function PromotionsPanel({
                 value={form.product_id}
                 onChange={(e) => setForm((prev) => ({ ...prev, product_id: e.target.value }))}
               >
-                <option value="">Sem produto específico</option>
-                {products.map((product) => (
+                <option value="">
+                  {localProducts.length ? 'Sem produto específico' : 'A carregar produtos…'}
+                </option>
+                {localProducts.map((product) => (
                   <option key={product.id} value={product.id}>
                     {product.titulo}
                   </option>
@@ -309,8 +348,10 @@ export default function PromotionsPanel({
               value={form.product_id}
               onChange={(e) => setForm((prev) => ({ ...prev, product_id: e.target.value }))}
             >
-              <option value="">Sem produto específico</option>
-              {products.map((product) => (
+              <option value="">
+                {localProducts.length ? 'Sem produto específico' : 'A carregar produtos…'}
+              </option>
+              {localProducts.map((product) => (
                 <option key={product.id} value={product.id}>
                   {product.titulo}
                 </option>

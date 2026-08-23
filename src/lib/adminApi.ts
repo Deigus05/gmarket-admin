@@ -29,9 +29,12 @@ function isAdminRequest(input: RequestInfo | URL) {
   const value = input instanceof Request ? input.url : String(input);
   try {
     const base = API_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1');
-    return new URL(value, base).pathname.startsWith('/api/admin');
+    const pathname = new URL(value, base).pathname;
+    return pathname.startsWith('/api/admin')
+      || pathname.startsWith('/api/products')
+      || pathname.startsWith('/api/stores');
   } catch {
-    return value.includes('/api/admin');
+    return /\/api\/(admin|products|stores)/.test(value);
   }
 }
 

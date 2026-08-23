@@ -26,8 +26,9 @@ import ProductImportPanel from './components/ProductImportPanel';
 import ChatInboxPanel from './components/ChatInboxPanel';
 import AdminLiveAlerts from './components/AdminLiveAlerts';
 import AnalyticsPanel from './components/analytics/AnalyticsPanel';
+import { CatalogBadge, CatalogCard, CatalogChip, CatalogEmpty, CatalogGrid, CatalogToolbar } from './components/catalog/CatalogBrowser';
 import { adminFetch as fetch, API_BASE_URL } from './lib/adminApi';
-import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio, LogOut, MoreHorizontal, BarChart3, Store } from 'lucide-react';
+import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio, LogOut, MoreHorizontal, BarChart3, Store, CheckCircle2 } from 'lucide-react';
 import { useAdminAuth } from './auth/AuthContext';
 
 console.info('[GMarket Admin] API =', API_BASE_URL);
@@ -105,6 +106,7 @@ interface Store {
   rating_avg: number;
   review_count: number;
   verified: boolean;
+  visible?: boolean;
   address?: string | null;
   phone?: string | null;
   opening_hours?: string | null;
@@ -122,6 +124,15 @@ function fulfillmentModeLabel(mode?: StoreFulfillmentMode | null) {
     default:
       return 'Entrega e recolha';
   }
+}
+
+function isPendingProduct(status?: string | null) {
+  const value = String(status || '').toLowerCase();
+  return value === 'pending' || value === 'pending_approval' || value === 'awaiting_approval';
+}
+
+function storeIsVisible(store: { visible?: boolean }) {
+  return store.visible !== false;
 }
 
 export default function App() {
@@ -146,6 +157,7 @@ export default function App() {
   const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<string | null>(null);
 
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [productFormOpen, setProductFormOpen] = useState(false);
   const [productActionId, setProductActionId] = useState<string | null>(null);
 
   const [storeName, setStoreName] = useState('');
@@ -161,6 +173,8 @@ export default function App() {
   const [storeFulfillmentMode, setStoreFulfillmentMode] = useState<StoreFulfillmentMode>('ambos');
   const [savingStore, setSavingStore] = useState(false);
   const [editingStoreId, setEditingStoreId] = useState<string | null>(null);
+  const [storeFormOpen, setStoreFormOpen] = useState(false);
+  const [storeActionId, setStoreActionId] = useState<string | null>(null);
 // src/App.tsx - PARTE 2
 
   const revokeIfBlob = (url: string) => {
@@ -248,6 +262,28 @@ export default function App() {
     }
   };
 
+  const approveSellerProduct = async (product: Product) => {
+    setProductActionId(product.id);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/products/${product.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'active' }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || result.detail || 'Não foi possível aprovar o produto.');
+      }
+      setProductsList((current) => current.map((item) => (
+        item.id === product.id ? { ...item, status: 'active' } : item
+      )));
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Erro ao aprovar produto.');
+    } finally {
+      setProductActionId(null);
+    }
+  };
+
   const deleteProduct = async (product: Product) => {
     const confirmed = window.confirm(
       `Apagar “${product.titulo}”?\n\nSe já estiver em algum pedido (mesmo antigo), some do catálogo e do app, mas o histórico do pedido fica guardado.`,
@@ -277,7 +313,7 @@ export default function App() {
 
   const fetchLiveStores = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/stores`);
+      const response = await fetch(`${API_BASE_URL}/api/stores?include_hidden=true`);
       const result = await response.json();
       if (result.success) setStoresList(result.data);
     } catch (error) {
@@ -285,8 +321,9 @@ export default function App() {
     }
   };
 
-  const resetStoreForm = () => {
+  const resetStoreForm = (opts?: { open?: boolean }) => {
     setEditingStoreId(null);
+    setStoreFormOpen(Boolean(opts?.open));
     setStoreName('');
     setStoreSlug('');
     revokeIfBlob(storeLogoPreview);
@@ -321,7 +358,10 @@ export default function App() {
         ? store.fulfillment_mode
         : 'ambos',
     );
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setStoreFormOpen(true);
+    window.setTimeout(() => {
+      document.getElementById('store-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
   };
 
   const onPickStoreLogo = (file: File | null) => {
@@ -376,6 +416,52 @@ export default function App() {
       alert(error instanceof Error ? error.message : 'Erro ao salvar loja.');
     } finally {
       setSavingStore(false);
+    }
+  };
+
+  const toggleStoreVisibility = async (store: Store) => {
+    const nextVisible = !storeIsVisible(store);
+    setStoreActionId(store.id);
+    try {
+      const body = new FormData();
+      body.append('visible', String(nextVisible));
+      const response = await fetch(`${API_BASE_URL}/api/stores/${store.id}`, {
+        method: 'PATCH',
+        body,
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Não foi possível alterar a visibilidade da loja.');
+      }
+      setStoresList((current) => current.map((item) => (
+        item.id === store.id ? { ...item, visible: nextVisible } : item
+      )));
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Erro ao alterar visibilidade da loja.');
+    } finally {
+      setStoreActionId(null);
+    }
+  };
+
+  const deleteStore = async (store: Store) => {
+    const confirmed = window.confirm(
+      `Apagar a loja “${store.name}”?\n\nSe tiver produtos ou pedidos associados, não dá para apagar — nesse caso torne-a invisível.`,
+    );
+    if (!confirmed) return;
+
+    setStoreActionId(store.id);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/stores/${store.id}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || result.detail || 'Não foi possível apagar a loja.');
+      }
+      setStoresList((current) => current.filter((item) => item.id !== store.id));
+      if (editingStoreId === store.id) resetStoreForm();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Erro ao apagar loja.');
+    } finally {
+      setStoreActionId(null);
     }
   };
 
@@ -768,87 +854,119 @@ export default function App() {
               </div>
             </header>
 
-            <ProductForm
-              apiBaseUrl={API_BASE_URL}
-              editingProductId={editingProductId}
-              stores={storesList}
-              products={productsList}
-              onCancelEdit={() => setEditingProductId(null)}
-              onSaved={() => {
-                setEditingProductId(null);
-                void fetchLiveProducts();
-              }}
-            />
-// src/App.tsx - PARTE 4
-            <div style={styles.chartBox}>
-              <h4 style={styles.chartTitle}>Produtos cadastrados ({productsList.length})</h4>
-              <table style={styles.adminTable}>
-                <thead>
-                  <tr style={styles.tableThRow}>
-                    <th style={styles.tableTh}>Foto</th><th style={styles.tableTh}>Produto</th><th style={styles.tableTh}>Preço normal</th><th style={styles.tableTh}>GCoin (GPay)</th><th style={styles.tableTh}>Stock</th><th style={styles.tableTh}>Estado</th><th style={styles.tableTh}>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {productsList.map((item) => (
-                    <tr key={item.id} style={{ ...styles.tableTdRow, opacity: item.status === 'inactive' ? 0.58 : 1 }}>
-                      <td style={styles.tableTd}><img src={item.image_urls?.[0] || item.image_url || 'https://unsplash.com'} style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: 6 }} alt="" /></td>
-                      <td style={{ ...styles.tableTd, fontWeight: '700' }}>{item.titulo}</td>
-                      <td style={{ ...styles.tableTd, color: '#2E7D32', fontWeight: '900' }}>{item.preco ? parseFloat(item.preco as any).toLocaleString() : 0} CFA</td>
-                      <td style={{ ...styles.tableTd, color: '#0D47A1', fontWeight: '900' }}>{item.preco_gpay ? parseFloat(item.preco_gpay as any).toLocaleString() : 0} GCoin</td>
-                      <td style={styles.tableTd}><span style={{ ...styles.typeBadge, backgroundColor: item.stock > 0 ? '#E8F5E9' : '#FFEBEE', color: item.stock > 0 ? '#2E7D32' : '#C62828' }}>{item.stock} un</span></td>
-                      <td style={styles.tableTd}>
-                        <span style={{
-                          ...styles.typeBadge,
-                          backgroundColor: item.status === 'inactive' ? '#f1f5f9' : '#ecfdf5',
-                          color: item.status === 'inactive' ? '#64748b' : '#047857',
-                        }}>
-                          {item.status === 'inactive' ? 'Invisível' : 'Visível'}
-                        </span>
-                      </td>
-                      <td style={styles.tableTd}>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button type="button" style={styles.editStoreBtn} onClick={() => {
-                            setEditingProductId(item.id);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}>Editar</button>
-                          <button
-                            type="button"
-                            disabled={productActionId === item.id}
-                            style={{
-                              ...styles.editStoreBtn,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              backgroundColor: item.status === 'inactive' ? '#ecfdf5' : '#f1f5f9',
-                              color: item.status === 'inactive' ? '#047857' : '#475569',
-                            }}
-                            onClick={() => void toggleProductVisibility(item)}
-                          >
-                            {item.status === 'inactive' ? <Eye size={14} /> : <EyeOff size={14} />}
-                            {item.status === 'inactive' ? 'Tornar visível' : 'Invisível'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={productActionId === item.id}
-                            style={{
-                              ...styles.editStoreBtn,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              backgroundColor: '#fef2f2',
-                              color: '#b91c1c',
-                            }}
-                            onClick={() => void deleteProduct(item)}
-                          >
-                            <Trash2 size={14} /> Apagar
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="gm-catalog-section">
+              <CatalogToolbar
+                title="Produtos cadastrados"
+                count={productsList.length}
+                addLabel="Adicionar produto"
+                formOpen={productFormOpen || Boolean(editingProductId)}
+                onAdd={() => {
+                  setEditingProductId(null);
+                  setProductFormOpen(true);
+                  window.setTimeout(() => {
+                    document.getElementById('product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }, 50);
+                }}
+                onCancel={() => {
+                  setEditingProductId(null);
+                  setProductFormOpen(false);
+                }}
+              />
+              {productsList.filter((item) => isPendingProduct(item.status)).length > 0 ? (
+                <p className="gm-catalog-alert">
+                  {productsList.filter((item) => isPendingProduct(item.status)).length === 1
+                    ? '1 produto de vendedor aguarda a sua aprovação antes de aparecer no app.'
+                    : `${productsList.filter((item) => isPendingProduct(item.status)).length} produtos de vendedores aguardam aprovação antes de aparecer no app.`}
+                </p>
+              ) : null}
+              {productsList.length === 0 ? (
+                <CatalogEmpty>Nenhum produto ainda. Clique em Adicionar produto.</CatalogEmpty>
+              ) : (
+                <CatalogGrid>
+                  {productsList.map((item) => {
+                    const pending = isPendingProduct(item.status);
+                    const storeName = storesList.find((store) => store.id === item.store_id)?.name;
+                    return (
+                      <CatalogCard
+                        key={item.id}
+                        image={item.image_urls?.[0] || item.image_url}
+                        faded={item.status === 'inactive'}
+                        title={item.titulo}
+                        subtitle={`${item.preco ? parseFloat(item.preco as any).toLocaleString() : 0} CFA · ${item.preco_gpay ? parseFloat(item.preco_gpay as any).toLocaleString() : 0} GCoin${storeName ? ` · ${storeName}` : ''}`}
+                        badges={(
+                          <>
+                            <CatalogBadge tone={item.stock > 0 ? 'ok' : 'danger'}>{item.stock} un</CatalogBadge>
+                            <CatalogBadge tone={pending ? 'warn' : item.status === 'inactive' ? 'neutral' : 'ok'}>
+                              {pending ? 'Aguarda aprovação' : item.status === 'inactive' ? 'Invisível' : 'Visível'}
+                            </CatalogBadge>
+                          </>
+                        )}
+                        actions={(
+                          <>
+                            <CatalogChip
+                              onClick={() => {
+                                setEditingProductId(item.id);
+                                setProductFormOpen(true);
+                                window.setTimeout(() => {
+                                  document.getElementById('product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                }, 50);
+                              }}
+                            >
+                              Editar
+                            </CatalogChip>
+                            {pending ? (
+                              <CatalogChip
+                                tone="success"
+                                disabled={productActionId === item.id}
+                                onClick={() => void approveSellerProduct(item)}
+                              >
+                                <CheckCircle2 size={14} /> Aprovar
+                              </CatalogChip>
+                            ) : (
+                              <CatalogChip
+                                tone={item.status === 'inactive' ? 'success' : 'ghost'}
+                                disabled={productActionId === item.id}
+                                onClick={() => void toggleProductVisibility(item)}
+                              >
+                                {item.status === 'inactive' ? <Eye size={14} /> : <EyeOff size={14} />}
+                                {item.status === 'inactive' ? 'Tornar visível' : 'Invisível'}
+                              </CatalogChip>
+                            )}
+                            <CatalogChip
+                              tone="danger"
+                              disabled={productActionId === item.id}
+                              onClick={() => void deleteProduct(item)}
+                            >
+                              <Trash2 size={14} /> Apagar
+                            </CatalogChip>
+                          </>
+                        )}
+                      />
+                    );
+                  })}
+                </CatalogGrid>
+              )}
             </div>
+
+            {(productFormOpen || editingProductId) ? (
+              <div id="product-form">
+                <ProductForm
+                  apiBaseUrl={API_BASE_URL}
+                  editingProductId={editingProductId}
+                  stores={storesList}
+                  products={productsList}
+                  onCancelEdit={() => {
+                    setEditingProductId(null);
+                    setProductFormOpen(false);
+                  }}
+                  onSaved={() => {
+                    setEditingProductId(null);
+                    setProductFormOpen(false);
+                    void fetchLiveProducts();
+                  }}
+                />
+              </div>
+            ) : null}
           </div>
         )}
 
@@ -869,14 +987,86 @@ export default function App() {
                   Defina modalidade (entrega, recolha ou ambas), contacto e imagens do perfil
                 </p>
               </div>
-              {editingStoreId && (
-                <button type="button" style={styles.refreshButton} onClick={resetStoreForm}>
-                  Nova loja
-                </button>
-              )}
             </header>
 
-            <form onSubmit={handleSaveStore} style={styles.propertyForm}>
+            <div className="gm-catalog-section">
+              <CatalogToolbar
+                title="Lojas no catálogo"
+                count={storesList.length}
+                addLabel="Adicionar loja"
+                formOpen={storeFormOpen}
+                onAdd={() => {
+                  resetStoreForm({ open: true });
+                  window.setTimeout(() => {
+                    document.getElementById('store-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }, 50);
+                }}
+                onCancel={resetStoreForm}
+              />
+              {storesList.length === 0 ? (
+                <CatalogEmpty>Nenhuma loja ainda. Clique em Adicionar loja.</CatalogEmpty>
+              ) : (
+                <CatalogGrid>
+                  {storesList.map((store) => {
+                    const visible = storeIsVisible(store);
+                    return (
+                      <CatalogCard
+                        key={store.id}
+                        image={store.cover_url}
+                        logo={store.logo_url}
+                        faded={!visible}
+                        title={store.name}
+                        subtitle={`${store.slug}${store.phone ? ` · ${store.phone}` : ''}${store.address ? ` · ${store.address}` : ''}`}
+                        badges={(
+                          <>
+                            <CatalogBadge
+                              tone={
+                                store.fulfillment_mode === 'entrega'
+                                  ? 'info'
+                                  : store.fulfillment_mode === 'recolha'
+                                    ? 'warn'
+                                    : 'purple'
+                              }
+                            >
+                              {fulfillmentModeLabel(store.fulfillment_mode)}
+                            </CatalogBadge>
+                            <CatalogBadge tone={store.verified ? 'ok' : 'warn'}>
+                              {store.verified ? 'Verificada' : 'Padrão'}
+                            </CatalogBadge>
+                            <CatalogBadge tone={visible ? 'ok' : 'neutral'}>
+                              {visible ? 'Visível' : 'Invisível'}
+                            </CatalogBadge>
+                          </>
+                        )}
+                        actions={(
+                          <>
+                            <CatalogChip onClick={() => startEditStore(store)}>Editar</CatalogChip>
+                            <CatalogChip
+                              tone={visible ? 'ghost' : 'success'}
+                              disabled={storeActionId === store.id}
+                              onClick={() => void toggleStoreVisibility(store)}
+                            >
+                              {visible ? <EyeOff size={14} /> : <Eye size={14} />}
+                              {visible ? 'Invisível' : 'Tornar visível'}
+                            </CatalogChip>
+                            <CatalogChip
+                              tone="danger"
+                              disabled={storeActionId === store.id}
+                              onClick={() => void deleteStore(store)}
+                            >
+                              <Trash2 size={14} /> Apagar
+                            </CatalogChip>
+                          </>
+                        )}
+                      />
+                    );
+                  })}
+                </CatalogGrid>
+              )}
+            </div>
+
+            {storeFormOpen ? (
+            <form id="store-form" onSubmit={handleSaveStore} style={styles.propertyForm}>
               <h3 style={styles.formSectionTitle}>
                 <PlusCircle size={18} /> {editingStoreId ? 'Editar Loja' : 'Nova Loja no Catálogo'}
               </h3>
@@ -1004,86 +1194,7 @@ export default function App() {
                 {savingStore ? 'A guardar...' : editingStoreId ? 'Atualizar Loja' : 'Publicar Loja na Nuvem'}
               </button>
             </form>
-
-            <div style={styles.chartBox}>
-              <h4 style={styles.chartTitle}>Lojas Ativas ({storesList.length})</h4>
-              <table style={styles.adminTable}>
-                <thead>
-                  <tr style={styles.tableThRow}>
-                    <th style={styles.tableTh}>Capa</th>
-                    <th style={styles.tableTh}>Logo</th>
-                    <th style={styles.tableTh}>Loja</th>
-                    <th style={styles.tableTh}>Modalidade</th>
-                    <th style={styles.tableTh}>Contacto</th>
-                    <th style={styles.tableTh}>Status</th>
-                    <th style={styles.tableTh}>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {storesList.map((store) => (
-                    <tr key={store.id} style={styles.tableTdRow}>
-                      <td style={styles.tableTd}>
-                        <img
-                          src={store.cover_url || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=200&h=80&fit=crop'}
-                          alt=""
-                          style={{ width: 72, height: 36, objectFit: 'cover', borderRadius: 6, background: '#EEE' }}
-                        />
-                      </td>
-                      <td style={styles.tableTd}>
-                        <img
-                          src={store.logo_url || 'https://images.unsplash.com/photo-1560179707-f14dd11c87e8?w=80&h=80&fit=crop'}
-                          alt=""
-                          style={{ width: 36, height: 36, objectFit: 'cover', borderRadius: 8, background: '#EEE' }}
-                        />
-                      </td>
-                      <td style={{ ...styles.tableTd, fontWeight: 700 }}>
-                        <div>{store.name}</div>
-                        <div style={{ fontSize: 11, color: '#64748b', fontWeight: 500 }}>{store.slug}</div>
-                      </td>
-                      <td style={styles.tableTd}>
-                        <span style={{
-                          ...styles.typeBadge,
-                          backgroundColor:
-                            store.fulfillment_mode === 'entrega'
-                              ? '#e0f2fe'
-                              : store.fulfillment_mode === 'recolha'
-                                ? '#fef3c7'
-                                : '#ede9fe',
-                          color:
-                            store.fulfillment_mode === 'entrega'
-                              ? '#0369a1'
-                              : store.fulfillment_mode === 'recolha'
-                                ? '#b45309'
-                                : '#5b21b6',
-                        }}>
-                          {fulfillmentModeLabel(store.fulfillment_mode)}
-                        </span>
-                      </td>
-                      <td style={styles.tableTd}>
-                        <div style={{ fontSize: 12 }}>{store.phone || '—'}</div>
-                        <div style={{ fontSize: 11, color: '#64748b', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {store.address || 'Sem endereço'}
-                        </div>
-                      </td>
-                      <td style={styles.tableTd}>
-                        <span style={{
-                          ...styles.typeBadge,
-                          backgroundColor: store.verified ? '#E8F5E9' : '#FFF3E0',
-                          color: store.verified ? '#2E7D32' : '#E65100',
-                        }}>
-                          {store.verified ? 'Verificada' : 'Padrão'}
-                        </span>
-                      </td>
-                      <td style={styles.tableTd}>
-                        <button type="button" style={styles.editStoreBtn} onClick={() => startEditStore(store)}>
-                          Editar
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            ) : null}
           </div>
         )}
       </main>

@@ -21,6 +21,7 @@ import {
   Search,
 } from 'lucide-react';
 import { adminFetch as fetch } from '../../lib/adminApi';
+import { loadLegacyOverview } from './legacyOverview';
 import { PERIOD_PRESETS, formatPtDate, resolvePeriod, type PeriodPreset } from './period';
 import './analytics.css';
 
@@ -99,11 +100,22 @@ function ChartTooltip({ active, payload, label }: {
   );
 }
 
+type ApiError = Error & { status?: number };
+
+function apiError(status: number, message: string): ApiError {
+  const error = new Error(message) as ApiError;
+  error.status = status;
+  return error;
+}
+
 async function readJson<T>(url: string): Promise<T> {
   const response = await fetch(url);
   const body = await response.json().catch(() => null) as { success?: boolean; data?: T; message?: string } | null;
   if (!response.ok || !body?.success) {
-    throw new Error(body?.message || `Erro HTTP ${response.status}`);
+    const fallback = response.status === 404
+      ? 'A API de analytics ainda não está disponível no servidor.'
+      : `Erro HTTP ${response.status}`;
+    throw apiError(response.status, body?.message || fallback);
   }
   return body.data as T;
 }
@@ -169,12 +181,18 @@ export default function AnalyticsPanel({
     try {
       const base = `${apiBaseUrl}/api/admin/analytics`;
       if (section === 'overview') {
-        const [overview, timeseries, insights] = await Promise.all([
-          readJson(`${base}/overview?${qs}`),
-          readJson(`${base}/timeseries?${qs}&events=app_open,product_view,ad_click&grain=${grain}`),
-          readJson(`${base}/insights?${qs}`),
-        ]);
-        setData({ overview, timeseries, insights });
+        try {
+          const [overview, timeseries, insights] = await Promise.all([
+            readJson(`${base}/overview?${qs}`),
+            readJson(`${base}/timeseries?${qs}&events=app_open,product_view,ad_click&grain=${grain}`),
+            readJson(`${base}/insights?${qs}`),
+          ]);
+          setData({ overview, timeseries, insights });
+        } catch (error) {
+          const status = error instanceof Error ? (error as ApiError).status : 0;
+          if (status !== 404) throw error;
+          setData(await loadLegacyOverview(apiBaseUrl, applied));
+        }
       } else if (section === 'products') {
         const [products, timeseries] = await Promise.all([
           readJson(`${base}/products?${qs}&sort=${productSort}`),
@@ -225,7 +243,7 @@ export default function AnalyticsPanel({
     } finally {
       setLoading(false);
     }
-  }, [apiBaseUrl, grain, productSort, qs, section]);
+  }, [apiBaseUrl, applied, grain, productSort, qs, section]);
 
   useEffect(() => {
     void load();

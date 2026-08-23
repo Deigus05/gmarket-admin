@@ -14,7 +14,7 @@ export default {
     if (path.startsWith('/api/') || path.startsWith('/socket.io')) {
       const corsHeaders = {
         'access-control-allow-origin': '*',
-        'access-control-allow-headers': 'Authorization, Content-Type',
+        'access-control-allow-headers': 'Authorization, Content-Type, Idempotency-Key, Accept',
         'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
       };
       if (request.method === 'OPTIONS') {

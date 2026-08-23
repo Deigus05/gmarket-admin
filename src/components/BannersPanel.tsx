@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ImagePlus, Megaphone, PlusCircle, Trash2 } from 'lucide-react';
+import { ImagePlus, Megaphone, PlusCircle, Trash2, X } from 'lucide-react';
 import { adminFetch as fetch } from '../lib/adminApi';
+import { CatalogBadge, CatalogCard, CatalogChip, CatalogEmpty, CatalogGrid, CatalogToolbar } from './catalog/CatalogBrowser';
 
 type BannerSlot = 'hero' | 'feed' | 'grid' | 'search';
 
@@ -14,6 +15,76 @@ type Banner = {
   sort_order: number;
   active: boolean;
 };
+
+type CatalogProduct = {
+  id: string;
+  titulo: string;
+  image_url?: string | null;
+  image_urls?: string[] | null;
+  store_id?: string | null;
+  status?: string | null;
+};
+
+type CatalogStore = {
+  id: string;
+  name: string;
+};
+
+function productDeepLink(productId: string) {
+  return `/productDetail?id=${encodeURIComponent(productId)}`;
+}
+
+function storeDeepLink(storeId: string) {
+  return `/loja?id=${encodeURIComponent(storeId)}`;
+}
+
+function parseLinkedProductId(link: string | null | undefined) {
+  const value = String(link || '').trim();
+  if (!value) return '';
+  try {
+    const url = value.startsWith('/')
+      ? new URL(value, 'https://www.gmbissau.com')
+      : new URL(value);
+    if (!url.pathname.includes('productDetail')) return '';
+    return url.searchParams.get('id') || '';
+  } catch {
+    const match = value.match(/[?&]id=([^&]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+}
+
+function parseLinkedStoreId(link: string | null | undefined) {
+  const value = String(link || '').trim();
+  if (!value) return '';
+  try {
+    const url = value.startsWith('/')
+      ? new URL(value, 'https://www.gmbissau.com')
+      : new URL(value);
+    if (!url.pathname.includes('loja')) return '';
+    return url.searchParams.get('id') || '';
+  } catch {
+    return '';
+  }
+}
+
+async function readApiJson(response: Response) {
+  const text = await response.text();
+  try {
+    return JSON.parse(text) as {
+      success?: boolean;
+      message?: string;
+      data?: unknown;
+      limits?: Record<BannerSlot, number>;
+    };
+  } catch {
+    const looksHtml = text.trimStart().startsWith('<');
+    throw new Error(
+      looksHtml
+        ? `O servidor devolveu HTML em vez de JSON (${response.status}). Verifique a ligação à API.`
+        : `Resposta inválida do servidor (${response.status}).`,
+    );
+  }
+}
 
 const SLOT_META: Record<
   BannerSlot,
@@ -49,6 +120,8 @@ const emptyForm = {
   slot: 'hero' as BannerSlot,
   title: '',
   subtitle: '',
+  product_id: '',
+  store_id: '',
   link_url: '',
   sort_order: '0',
   active: true,
@@ -57,9 +130,13 @@ const emptyForm = {
 export default function BannersPanel({
   apiBaseUrl,
   styles,
+  products: productsProp = [],
+  stores: storesProp = [],
 }: {
   apiBaseUrl: string;
   styles: Record<string, React.CSSProperties>;
+  products?: CatalogProduct[];
+  stores?: CatalogStore[];
 }) {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [limits, setLimits] = useState<Record<BannerSlot, number>>({
@@ -75,6 +152,11 @@ export default function BannersPanel({
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
+  const [products, setProducts] = useState<CatalogProduct[]>(productsProp);
+  const [stores, setStores] = useState<CatalogStore[]>(storesProp);
+  const [catalogLoading, setCatalogLoading] = useState(!productsProp.length);
+  const [productQuery, setProductQuery] = useState('');
 
   const counts = useMemo(() => {
     const active: Record<BannerSlot, number> = { hero: 0, feed: 0, grid: 0, search: 0 };
@@ -89,11 +171,11 @@ export default function BannersPanel({
     setErrorMsg('');
     try {
       const response = await fetch(`${apiBaseUrl}/api/admin/banners`);
-      const result = await response.json();
+      const result = await readApiJson(response);
       if (!response.ok || !result.success) {
         throw new Error(result.message || 'Falha ao carregar banners.');
       }
-      setBanners(result.data || []);
+      setBanners(Array.isArray(result.data) ? result.data as Banner[] : []);
       if (result.limits) setLimits(result.limits);
     } catch (error) {
       console.error(error);
@@ -103,9 +185,77 @@ export default function BannersPanel({
     }
   };
 
+  const fetchCatalog = async () => {
+    setCatalogLoading(true);
+    try {
+      const [productsRes, storesRes] = await Promise.all([
+        fetch(`${apiBaseUrl}/api/products?include_inactive=true&_=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${apiBaseUrl}/api/stores?include_hidden=true`),
+      ]);
+      const productsJson = await readApiJson(productsRes);
+      const storesJson = await readApiJson(storesRes);
+      if (productsJson.success && Array.isArray(productsJson.data)) {
+        setProducts(productsJson.data as CatalogProduct[]);
+      }
+      if (storesJson.success && Array.isArray(storesJson.data)) {
+        setStores(storesJson.data as CatalogStore[]);
+      }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchBanners();
+    fetchCatalog();
   }, [apiBaseUrl]);
+
+  useEffect(() => {
+    if (productsProp.length) setProducts(productsProp);
+  }, [productsProp]);
+
+  useEffect(() => {
+    if (storesProp.length) setStores(storesProp);
+  }, [storesProp]);
+
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    const list = products.filter((product) => product.status !== 'inactive');
+    if (!q) return list.slice(0, 80);
+    return list
+      .filter((product) => (product.titulo || '').toLowerCase().includes(q))
+      .slice(0, 80);
+  }, [products, productQuery]);
+
+  const selectedProduct = useMemo(
+    () => products.find((product) => product.id === form.product_id) || null,
+    [products, form.product_id],
+  );
+
+  const selectedStore = useMemo(
+    () => stores.find((store) => store.id === form.store_id) || null,
+    [stores, form.store_id],
+  );
+
+  const applyProductLink = (productId: string) => {
+    setForm((prev) => ({
+      ...prev,
+      product_id: productId,
+      store_id: '',
+      link_url: productId ? productDeepLink(productId) : '',
+    }));
+  };
+
+  const applyStoreLink = (storeId: string) => {
+    setForm((prev) => ({
+      ...prev,
+      store_id: storeId,
+      product_id: '',
+      link_url: storeId ? storeDeepLink(storeId) : prev.link_url,
+    }));
+  };
 
   useEffect(() => {
     return () => {
@@ -115,7 +265,9 @@ export default function BannersPanel({
 
   const resetForm = () => {
     setEditingId(null);
+    setFormOpen(false);
     setForm(emptyForm);
+    setProductQuery('');
     setImageFile(null);
     if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
     setPreviewUrl('');
@@ -123,18 +275,26 @@ export default function BannersPanel({
 
   const startEdit = (banner: Banner) => {
     setEditingId(banner.id);
+    const productId = parseLinkedProductId(banner.link_url);
+    const storeId = productId ? '' : parseLinkedStoreId(banner.link_url);
     setForm({
       slot: banner.slot,
       title: banner.title || '',
       subtitle: banner.subtitle || '',
+      product_id: productId,
+      store_id: storeId,
       link_url: banner.link_url || '',
       sort_order: String(banner.sort_order ?? 0),
       active: Boolean(banner.active),
     });
+    setProductQuery('');
     setImageFile(null);
     if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(banner.image_url || '');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFormOpen(true);
+    window.setTimeout(() => {
+      document.getElementById('banner-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
   };
 
   const onPickImage = (file: File | null) => {
@@ -165,12 +325,18 @@ export default function BannersPanel({
     }
 
     setSaving(true);
+    setErrorMsg('');
     try {
+      const linkUrl = form.product_id
+        ? productDeepLink(form.product_id)
+        : form.store_id
+          ? storeDeepLink(form.store_id)
+          : form.link_url.trim();
       const body = new FormData();
       body.append('slot', form.slot);
       body.append('title', form.title.trim());
       body.append('subtitle', form.subtitle.trim());
-      body.append('link_url', form.link_url.trim());
+      body.append('link_url', linkUrl);
       body.append('sort_order', form.sort_order || '0');
       body.append('active', String(form.active));
       if (imageFile) body.append('image', imageFile);
@@ -182,7 +348,7 @@ export default function BannersPanel({
           body,
         },
       );
-      const result = await response.json();
+      const result = await readApiJson(response);
       if (!response.ok || !result.success) {
         throw new Error(result.message || 'Não foi possível salvar o banner.');
       }
@@ -192,7 +358,9 @@ export default function BannersPanel({
       fetchBanners();
     } catch (error) {
       console.error(error);
-      alert(error instanceof Error ? error.message : 'Erro ao salvar banner.');
+      const message = error instanceof Error ? error.message : 'Erro ao salvar banner.';
+      setErrorMsg(message);
+      alert(message);
     } finally {
       setSaving(false);
     }
@@ -202,7 +370,7 @@ export default function BannersPanel({
     if (!confirm('Remover este banner?')) return;
     try {
       const response = await fetch(`${apiBaseUrl}/api/admin/banners/${id}`, { method: 'DELETE' });
-      const result = await response.json();
+      const result = await readApiJson(response);
       if (!response.ok || !result.success) {
         throw new Error(result.message || 'Não foi possível remover.');
       }
@@ -221,7 +389,7 @@ export default function BannersPanel({
         method: 'PATCH',
         body,
       });
-      const result = await response.json();
+      const result = await readApiJson(response);
       if (!response.ok || !result.success) {
         throw new Error(result.message || 'Não foi possível atualizar.');
       }
@@ -240,11 +408,6 @@ export default function BannersPanel({
             Controlo exclusivo do admin: Hero, Feed, Publicidade na grade e Banner da Pesquisa
           </p>
         </div>
-        {editingId && (
-          <button type="button" style={styles.refreshButton} onClick={resetForm}>
-            Novo banner
-          </button>
-        )}
       </header>
 
       <section style={{ ...styles.cardsRowFour, gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
@@ -275,7 +438,74 @@ export default function BannersPanel({
         </div>
       ) : null}
 
-      <form onSubmit={handleSave} style={styles.propertyForm}>
+      <div className="gm-catalog-section">
+        <CatalogToolbar
+          title={`Banners cadastrados${loading ? ' · a carregar...' : ''}`}
+          count={banners.length}
+          addLabel="Adicionar banner"
+          formOpen={formOpen}
+          onAdd={() => {
+            setEditingId(null);
+            setForm(emptyForm);
+            setProductQuery('');
+            setImageFile(null);
+            if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
+            setPreviewUrl('');
+            setFormOpen(true);
+            window.setTimeout(() => {
+              document.getElementById('banner-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 50);
+          }}
+          onCancel={resetForm}
+        />
+        {banners.length === 0 && !loading ? (
+          <CatalogEmpty>Nenhum banner ainda. Clique em Adicionar banner.</CatalogEmpty>
+        ) : (
+          <CatalogGrid>
+            {banners.map((banner) => {
+              const productId = parseLinkedProductId(banner.link_url);
+              const storeId = productId ? '' : parseLinkedStoreId(banner.link_url);
+              const product = productId ? products.find((item) => item.id === productId) : null;
+              const store = storeId ? stores.find((item) => item.id === storeId) : null;
+              const destination = product?.titulo || store?.name || banner.link_url || 'Sem destino';
+              return (
+                <CatalogCard
+                  key={banner.id}
+                  image={banner.image_url}
+                  faded={!banner.active}
+                  title={banner.title || '—'}
+                  subtitle={`${destination} · ordem ${banner.sort_order}${banner.subtitle ? ` · ${banner.subtitle}` : ''}`}
+                  badges={(
+                    <>
+                      <CatalogBadge tone="info">{(SLOT_META[banner.slot] || SLOT_META.feed).badge}</CatalogBadge>
+                      <CatalogBadge tone={banner.active ? 'ok' : 'danger'}>
+                        {banner.active ? 'Ativo' : 'Inativo'}
+                      </CatalogBadge>
+                    </>
+                  )}
+                  actions={(
+                    <>
+                      <CatalogChip onClick={() => startEdit(banner)}>Editar</CatalogChip>
+                      <CatalogChip
+                        tone={banner.active ? 'ghost' : 'success'}
+                        onClick={() => void toggleActive(banner)}
+                      >
+                        {banner.active ? 'Invisível' : 'Ativar'}
+                      </CatalogChip>
+                      <CatalogChip tone="danger" onClick={() => void handleDelete(banner.id)}>
+                        <Trash2 size={14} /> Apagar
+                      </CatalogChip>
+                    </>
+                  )}
+                />
+              );
+            })}
+          </CatalogGrid>
+        )}
+      </div>
+
+      {formOpen ? (
+      <form id="banner-form" onSubmit={handleSave} style={styles.propertyForm}>
         <h3 style={styles.formSectionTitle}>
           <PlusCircle size={18} /> {editingId ? 'Editar Banner' : 'Novo Banner'}
         </h3>
@@ -324,15 +554,6 @@ export default function BannersPanel({
             />
           </div>
           <div style={styles.inputGroup}>
-            <label style={styles.formLabel}>Link (opcional)</label>
-            <input
-              style={styles.formInput}
-              placeholder="https://..."
-              value={form.link_url}
-              onChange={(e) => setForm((prev) => ({ ...prev, link_url: e.target.value }))}
-            />
-          </div>
-          <div style={styles.inputGroup}>
             <label style={styles.formLabel}>Ativo</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
               <input
@@ -342,6 +563,154 @@ export default function BannersPanel({
               />
               Visível no aplicativo
             </label>
+          </div>
+        </div>
+
+        <div
+          style={{
+            border: '1px solid #E5E7EB',
+            borderRadius: 16,
+            padding: 16,
+            marginBottom: 16,
+            background: '#fff',
+          }}
+        >
+          <div style={{ ...styles.formSectionTitle, marginBottom: 4 }}>Destino ao tocar no banner</div>
+          <p style={{ margin: '0 0 12px', fontSize: 12, color: '#6B7280', lineHeight: 1.4 }}>
+            Associe um produto do catálogo. No app, o toque abre a página desse produto.
+          </p>
+
+          {selectedProduct ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                marginBottom: 12,
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: '#E8F5E9',
+                border: '1px solid #C8E6C9',
+              }}
+            >
+              <img
+                src={selectedProduct.image_urls?.[0] || selectedProduct.image_url || ''}
+                alt=""
+                style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8, background: '#EEE' }}
+              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>{selectedProduct.titulo}</div>
+                <div style={{ fontSize: 11, color: '#6B7280' }}>Produto associado</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => applyProductLink('')}
+                style={{ ...styles.editStoreBtn, backgroundColor: '#FFEBEE', color: '#C62828' }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : null}
+
+          <input
+            style={{ ...styles.formInput, marginBottom: 10 }}
+            value={productQuery}
+            onChange={(e) => setProductQuery(e.target.value)}
+            placeholder={catalogLoading ? 'A carregar produtos…' : 'Pesquisar produto para associar…'}
+          />
+          <div
+            style={{
+              maxHeight: 220,
+              overflow: 'auto',
+              border: '1px solid #E5E7EB',
+              borderRadius: 12,
+              padding: 8,
+              background: '#FAFAFA',
+            }}
+          >
+            {filteredProducts.map((product) => {
+              const checked = form.product_id === product.id;
+              const thumb = product.image_urls?.[0] || product.image_url || '';
+              return (
+                <label
+                  key={product.id}
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    alignItems: 'center',
+                    padding: '8px 6px',
+                    borderBottom: '1px solid #F3F4F6',
+                    fontSize: 13,
+                    cursor: 'pointer',
+                    background: checked ? '#E3F2FD' : 'transparent',
+                    borderRadius: 8,
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="banner-product"
+                    checked={checked}
+                    onChange={() => applyProductLink(product.id)}
+                  />
+                  {thumb ? (
+                    <img
+                      src={thumb}
+                      alt=""
+                      style={{ width: 32, height: 32, objectFit: 'cover', borderRadius: 6, background: '#EEE' }}
+                    />
+                  ) : null}
+                  <span style={{ fontWeight: checked ? 700 : 500 }}>{product.titulo || 'Sem título'}</span>
+                </label>
+              );
+            })}
+            {!catalogLoading && !filteredProducts.length ? (
+              <p style={{ fontSize: 12, color: '#8E8E93', padding: 8, margin: 0 }}>
+                {products.length
+                  ? 'Nenhum produto corresponde à pesquisa.'
+                  : 'Nenhum produto encontrado. Cadastre produtos no separador Produtos e volte aqui.'}
+              </p>
+            ) : null}
+            {catalogLoading ? (
+              <p style={{ fontSize: 12, color: '#8E8E93', padding: 8, margin: 0 }}>A carregar produtos…</p>
+            ) : null}
+          </div>
+          <p style={{ fontSize: 12, color: '#6B7280', marginTop: 8 }}>
+            {products.filter((p) => p.status !== 'inactive').length} produtos disponíveis
+            {selectedStore ? ` · Loja: ${selectedStore.name}` : ''}
+          </p>
+
+          <div style={{ ...styles.inputGroup, marginTop: 14, marginBottom: 0 }}>
+            <label style={styles.formLabel}>Ou escolher uma loja</label>
+            <select
+              style={styles.formInput}
+              value={form.store_id}
+              onChange={(e) => applyStoreLink(e.target.value)}
+            >
+              <option value="">Sem loja específica</option>
+              {stores.map((store) => (
+                <option key={store.id} value={store.id}>
+                  {store.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ ...styles.inputGroup, marginTop: 12, marginBottom: 0 }}>
+            <label style={styles.formLabel}>Link manual (opcional)</label>
+            <input
+              style={styles.formInput}
+              placeholder="/productDetail?id=… ou https://…"
+              value={form.link_url}
+              onChange={(e) => {
+                const link = e.target.value;
+                setForm((prev) => ({
+                  ...prev,
+                  link_url: link,
+                  product_id: parseLinkedProductId(link),
+                  store_id: parseLinkedProductId(link) ? '' : parseLinkedStoreId(link),
+                }));
+              }}
+            />
           </div>
         </div>
 
@@ -385,93 +754,7 @@ export default function BannersPanel({
           {saving ? 'A guardar...' : editingId ? 'Atualizar Banner' : 'Publicar Banner'}
         </button>
       </form>
-
-      <div style={styles.chartBox}>
-        <h4 style={styles.chartTitle}>
-          Banners cadastrados ({banners.length}){loading ? ' · a carregar...' : ''}
-        </h4>
-        <table style={styles.adminTable}>
-          <thead>
-            <tr style={styles.tableThRow}>
-              <th style={styles.tableTh}>Imagem</th>
-              <th style={styles.tableTh}>Slot</th>
-              <th style={styles.tableTh}>Título</th>
-              <th style={styles.tableTh}>Ordem</th>
-              <th style={styles.tableTh}>Status</th>
-              <th style={styles.tableTh}>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {banners.map((banner) => (
-              <tr key={banner.id} style={styles.tableTdRow}>
-                <td style={styles.tableTd}>
-                  <img
-                    src={banner.image_url}
-                    alt=""
-                    style={{ width: 72, height: 44, objectFit: 'cover', borderRadius: 8, background: '#EEE' }}
-                  />
-                </td>
-                <td style={styles.tableTd}>
-                  <span
-                    style={{
-                      ...styles.typeBadge,
-                      backgroundColor: '#E3F2FD',
-                      color: '#0D47A1',
-                    }}
-                  >
-                    {(SLOT_META[banner.slot] || SLOT_META.feed).badge}
-                  </span>
-                </td>
-                <td style={{ ...styles.tableTd, fontWeight: 700 }}>
-                  {banner.title || '—'}
-                  {banner.subtitle ? (
-                    <div style={{ fontWeight: 500, color: '#8E8E93', fontSize: 12, marginTop: 2 }}>
-                      {banner.subtitle}
-                    </div>
-                  ) : null}
-                </td>
-                <td style={styles.tableTd}>{banner.sort_order}</td>
-                <td style={styles.tableTd}>
-                  <button
-                    type="button"
-                    style={{
-                      ...styles.typeBadge,
-                      border: 'none',
-                      cursor: 'pointer',
-                      backgroundColor: banner.active ? '#E8F5E9' : '#FFEBEE',
-                      color: banner.active ? '#2E7D32' : '#C62828',
-                    }}
-                    onClick={() => toggleActive(banner)}
-                  >
-                    {banner.active ? 'Ativo' : 'Inativo'}
-                  </button>
-                </td>
-                <td style={styles.tableTd}>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" style={styles.editStoreBtn} onClick={() => startEdit(banner)}>
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      style={{ ...styles.editStoreBtn, backgroundColor: '#FFEBEE', color: '#C62828' }}
-                      onClick={() => handleDelete(banner.id)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {!banners.length && !loading ? (
-              <tr>
-                <td colSpan={6} style={{ ...styles.tableTd, color: '#8E8E93' }}>
-                  Nenhum banner ainda. Publique o primeiro acima.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      ) : null}
     </div>
   );
 }
