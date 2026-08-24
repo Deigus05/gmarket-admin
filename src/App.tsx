@@ -28,6 +28,7 @@ import AdminLiveAlerts from './components/AdminLiveAlerts';
 import AnalyticsPanel from './components/analytics/AnalyticsPanel';
 import { CatalogBadge, CatalogCard, CatalogChip, CatalogEmpty, CatalogGrid, CatalogToolbar } from './components/catalog/CatalogBrowser';
 import { adminFetch as fetch, API_BASE_URL } from './lib/adminApi';
+import { GMARKET_LOGO } from './lib/assets';
 import { Eye, EyeOff, Trash2, MousePointer, RefreshCw, Layers, LayoutDashboard, ShoppingBag, Home, PlusCircle, Package, Megaphone, Percent, Users, Calendar, Wallet, Phone, Upload, MessageCircle, Radio, LogOut, MoreHorizontal, BarChart3, Store, CheckCircle2 } from 'lucide-react';
 import { useAdminAuth } from './auth/AuthContext';
 
@@ -573,7 +574,7 @@ export default function App() {
       />
       <header className="gm-mobile-topbar">
         <div className="gm-mobile-topbar-brand">
-          <img src="/gmarket-logo.png" alt="GMarket" className="gm-mobile-logo" />
+          <img src={GMARKET_LOGO} alt="GMarket" className="gm-mobile-logo" />
           <div className="gm-mobile-topbar-text">
             <p className="gm-mobile-kicker">GMarket Admin</p>
             <strong className="gm-mobile-title">{TAB_LABELS[activeTab] || 'Painel'}</strong>
@@ -592,7 +593,7 @@ export default function App() {
       <aside className="gm-sidebar" style={styles.sidebar}>
         <div style={styles.sidebarBrand}>
           <img
-            src="/gmarket-logo.png"
+            src={GMARKET_LOGO}
             alt="GMarket Marketplace"
             style={styles.brandLogo}
           />

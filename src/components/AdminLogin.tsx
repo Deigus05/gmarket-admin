@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { LockKeyhole } from 'lucide-react';
 import { useAdminAuth } from '../auth/AuthContext';
+import { GMARKET_LOGO } from '../lib/assets';
 
 export default function AdminLogin() {
   const { login } = useAdminAuth();
@@ -31,7 +32,7 @@ export default function AdminLogin() {
   return (
     <main className="gm-login-page" style={styles.page}>
       <form className="gm-login-card" style={styles.card} onSubmit={submit}>
-        <img src="/gmarket-logo.png" alt="GMarket Marketplace" style={styles.logo} />
+        <img src={GMARKET_LOGO} alt="GMarket Marketplace" style={styles.logo} />
         <div style={styles.icon}><LockKeyhole size={24} /></div>
         <div>
           <h1 style={styles.title}>Painel administrativo</h1>

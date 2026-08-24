@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, ImagePlus, Plus, PlusCircle, Trash2, Video, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clapperboard, ImagePlus, Plus, PlusCircle, Trash2, Video, X } from 'lucide-react';
 import type {
   CatalogCategory,
   EnrichedProduct,
@@ -56,6 +56,8 @@ const emptyValues = {
 
 const VIDEO_MAX_SECONDS = 30;
 const VIDEO_MAX_BYTES = 12 * 1024 * 1024;
+const REEL_MAX_SECONDS = 30;
+const REEL_MAX_BYTES = 10 * 1024 * 1024;
 const VIDEO_MIME = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
 
 function readVideoDuration(file: File): Promise<number> {
@@ -102,9 +104,13 @@ export default function ProductForm({
   const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({});
   const [gallery, setGallery] = useState<GalleryImage[]>([]);
   const [video, setVideo] = useState<ProductVideo | null>(null);
+  const [reelVideo, setReelVideo] = useState<ProductVideo | null>(null);
+  const [reelCaption, setReelCaption] = useState('');
+  const [reelVisible, setReelVisible] = useState(true);
   const [addingField, setAddingField] = useState(false);
   const galleryRef = useRef<GalleryImage[]>([]);
   const videoRef = useRef<ProductVideo | null>(null);
+  const reelVideoRef = useRef<ProductVideo | null>(null);
   const onCancelEditRef = useRef(onCancelEdit);
 
   const selectedCategory = categories.find(category => category.id === categoryId);
@@ -198,6 +204,10 @@ export default function ProductForm({
   }, [video]);
 
   useEffect(() => {
+    reelVideoRef.current = reelVideo;
+  }, [reelVideo]);
+
+  useEffect(() => {
     onCancelEditRef.current = onCancelEdit;
   }, [onCancelEdit]);
 
@@ -206,6 +216,7 @@ export default function ProductForm({
       if (image.kind === 'new') URL.revokeObjectURL(image.url);
     });
     if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
+    if (reelVideoRef.current?.kind === 'new') URL.revokeObjectURL(reelVideoRef.current.url);
   }, []);
 
   useEffect(() => {
@@ -262,6 +273,7 @@ export default function ProductForm({
       if (image.kind === 'new') URL.revokeObjectURL(image.url);
     });
     if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
+    if (reelVideoRef.current?.kind === 'new') URL.revokeObjectURL(reelVideoRef.current.url);
   }
 
   function resetForm(notifyCancel = false) {
@@ -279,6 +291,9 @@ export default function ProductForm({
     setOptionDrafts({});
     setGallery([]);
     setVideo(null);
+    setReelVideo(null);
+    setReelCaption('');
+    setReelVisible(true);
     if (notifyCancel) onCancelEdit();
   }
 
@@ -334,6 +349,9 @@ export default function ProductForm({
     })));
     const existingVideo = (product.video_urls || []).find(Boolean);
     setVideo(existingVideo ? { kind: 'existing', url: existingVideo } : null);
+    setReelVideo(product.reel?.video_url ? { kind: 'existing', url: product.reel.video_url } : null);
+    setReelCaption(product.reel?.caption || '');
+    setReelVisible(product.reel?.visible !== false);
   }
 
   function handleCategoryChange(nextId: string) {
@@ -438,38 +456,56 @@ export default function ProductForm({
     setGallery(current => [...current, ...additions]);
   }
 
-  async function handleVideo(files: FileList | null) {
+  async function pickMediaVideo(
+    files: FileList | null,
+    kind: 'product' | 'reel',
+  ) {
     const file = files?.[0];
     if (!file) return;
+    const maxBytes = kind === 'reel' ? REEL_MAX_BYTES : VIDEO_MAX_BYTES;
+    const maxSeconds = kind === 'reel' ? REEL_MAX_SECONDS : VIDEO_MAX_SECONDS;
     if (!VIDEO_MIME.has(file.type)) {
       alert(`${file.name}: use MP4, WebM ou MOV.`);
       return;
     }
-    if (file.size > VIDEO_MAX_BYTES) {
-      alert(`${file.name}: o vídeo deve ter no máximo 12 MB.`);
+    if (file.size > maxBytes) {
+      alert(`${file.name}: o ${kind === 'reel' ? 'Reel' : 'vídeo'} deve ter no máximo ${kind === 'reel' ? '10' : '12'} MB.`);
       return;
     }
     try {
       const duration = await readVideoDuration(file);
-      if (duration > VIDEO_MAX_SECONDS) {
-        alert('O vídeo deve ter no máximo 30 segundos.');
+      if (duration > maxSeconds) {
+        alert(kind === 'reel'
+          ? 'O Reel deve ter no máximo 30 segundos.'
+          : 'O vídeo do produto deve ter no máximo 30 segundos.');
         return;
       }
     } catch {
       alert('Não foi possível ler a duração do vídeo.');
       return;
     }
-    if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
-    setVideo({
-      kind: 'new',
+    const next = {
+      kind: 'new' as const,
       file,
       url: URL.createObjectURL(file),
-    });
+    };
+    if (kind === 'reel') {
+      if (reelVideoRef.current?.kind === 'new') URL.revokeObjectURL(reelVideoRef.current.url);
+      setReelVideo(next);
+      return;
+    }
+    if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
+    setVideo(next);
   }
 
   function removeVideo() {
     if (videoRef.current?.kind === 'new') URL.revokeObjectURL(videoRef.current.url);
     setVideo(null);
+  }
+
+  function removeReelVideo() {
+    if (reelVideoRef.current?.kind === 'new') URL.revokeObjectURL(reelVideoRef.current.url);
+    setReelVideo(null);
   }
 
   function removeImage(index: number) {
@@ -566,6 +602,10 @@ export default function ProductForm({
     if (editingProductId) {
       formData.append('kept_video_urls', JSON.stringify(video?.kind === 'existing' ? [video.url] : []));
     }
+    if (reelVideo?.kind === 'new') formData.append('reel', reelVideo.file);
+    formData.append('kept_reel_url', reelVideo?.kind === 'existing' ? reelVideo.url : '');
+    formData.append('reel_caption', reelCaption.trim());
+    formData.append('reel_visible', reelVisible ? 'true' : 'false');
 
     if (selectedCategory) {
       // Só grava especificações preenchidas — campos vazios não aparecem no app
@@ -1039,17 +1079,18 @@ export default function ProductForm({
             )}
           </section>
 
-          <section className="catalog-section">
-            <h4>{selectedCategory ? '5' : '3'}. Vídeo do produto ({video ? 1 : 0}/1)</h4>
+          <section className="catalog-section" id="adicionar-video">
+            <h4>{selectedCategory ? '5' : '3'}. Adicionar vídeo ({video ? 1 : 0}/1)</h4>
+            <p className="catalog-help">Vídeo da página do produto. Não aparece no feed de Reels.</p>
             <label className="catalog-file-picker">
               <Video size={20} /> {video ? 'Substituir vídeo' : 'Adicionar vídeo'} MP4, WebM ou MOV
               <input type="file" accept="video/mp4,video/webm,video/quicktime" hidden
                 onChange={event => {
-                  void handleVideo(event.target.files);
+                  void pickMediaVideo(event.target.files, 'product');
                   event.currentTarget.value = '';
                 }} />
             </label>
-            <small>Máximo de 30 segundos e 12 MB. O ficheiro deve ser leve.</small>
+            <small>Máximo de 30 segundos e 12 MB.</small>
             {video && (
               <div className="catalog-gallery">
                 <div className="catalog-image-card catalog-video-card">
@@ -1063,6 +1104,52 @@ export default function ProductForm({
                 </div>
               </div>
             )}
+          </section>
+
+          <section className="catalog-section catalog-reel-section" id="colocar-reel">
+            <h4>Colocar Reel sobre o produto</h4>
+            <p className="catalog-help">
+              Este vídeo vai para o carrossel de Reels, a grelha da home e o separador Vídeo da loja.
+              É independente do vídeo da página do produto.
+            </p>
+            <label className="catalog-file-picker catalog-video-picker">
+              <Clapperboard size={20} /> {reelVideo ? 'Substituir Reel' : 'Colocar Reel sobre o produto'}
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" hidden
+                onChange={event => {
+                  void pickMediaVideo(event.target.files, 'reel');
+                  event.currentTarget.value = '';
+                }} />
+            </label>
+            <small>Vídeo vertical, máximo de 30 segundos e 10 MB.</small>
+            {reelVideo && (
+              <div className="catalog-gallery">
+                <div className="catalog-image-card catalog-video-card">
+                  <video src={reelVideo.url} controls muted playsInline />
+                  <span>{reelVideo.kind === 'existing' ? 'Reel atual' : 'Novo Reel'}</span>
+                  <div>
+                    <button type="button" title="Remover Reel" className="danger" onClick={removeReelVideo}>
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            <label className="catalog-span-full" style={{ display: 'block', marginTop: 12 }}>
+              Legenda do Reel
+              <input
+                placeholder="Texto que aparece no Reel (opcional)"
+                value={reelCaption}
+                onChange={event => setReelCaption(event.target.value)}
+              />
+            </label>
+            <label className="catalog-check" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+              <input
+                type="checkbox"
+                checked={reelVisible}
+                onChange={event => setReelVisible(event.target.checked)}
+              />
+              Mostrar este Reel no app
+            </label>
           </section>
 
           {activeDimensions.length > 0 && (

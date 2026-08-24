@@ -61,6 +61,13 @@ export interface EnrichedProduct {
   images?: string[];
   image_urls?: string[];
   video_urls?: string[];
+  reel?: {
+    id?: string;
+    caption?: string | null;
+    visible?: boolean;
+    video_url?: string;
+    thumbnail_url?: string | null;
+  } | null;
   specifications?: Array<{
     attribute_id: string;
     key?: string;

@@ -199,6 +199,21 @@
   font-weight: 700;
 }
 
+.catalog-reel-section {
+  border: 1px solid #facc15;
+  background: #fffbeb;
+  padding: 16px;
+  border-radius: 12px;
+}
+
+.catalog-video-picker {
+  min-height: 56px;
+  border: 2px dashed #ca8a04;
+  color: #854d0e;
+  background: #fef9c3;
+  font-size: 15px;
+}
+
 .catalog-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
